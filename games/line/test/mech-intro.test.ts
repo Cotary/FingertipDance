@@ -16,8 +16,8 @@ import { TUTORIAL_LEVELS } from '../src/game/tutorial';
  * ## 为什么必须用真表
  *
  * 这套逻辑的全部价值在于「第一次遇到某种机制时讲一次」。用手造的两关
- * 测不出真正的问题：真表里机制首现位置是生成器定的（单向门第 13 关、
- * 星屑第 33 关、钥匙门第 65 关、传送门第 153 关、冰面第 705 关），
+ * 测不出真正的问题：真表里机制首现位置是生成器定的（单向门第 11 关、
+ * 星屑第 25 关、钥匙门第 41 关、传送门第 59 关、冰面第 79 关），
  * 而**分批加载**意味着启动时可能只有前 50 关 —— 冰面的首现根本扫不到。
  */
 
@@ -46,23 +46,23 @@ describe('真实关卡表的机制分布', () => {
     // 这些数字是扫全表得到的。它们不是"规定"，是**事实记录** ——
     // 关卡表更新后数字变化是正常的，把这里改掉即可，但要意识到
     // 「玩家第一次遇到某机制」的位置跟着变了。
-    expect(firstLevelOf(CoverCell.ONEWAY, LEVELS)).toBe(13);
-    expect(firstLevelOf(CoverCell.SHARD, LEVELS)).toBe(33);
-    expect(firstLevelOf(CoverCell.KEY, LEVELS)).toBe(65);
-    expect(firstLevelOf(CoverCell.PORTAL, LEVELS)).toBe(153);
-    expect(firstLevelOf(CoverCell.ICE, LEVELS)).toBe(705);
+    expect(firstLevelOf(CoverCell.ONEWAY, LEVELS)).toBe(11);
+    expect(firstLevelOf(CoverCell.SHARD, LEVELS)).toBe(25);
+    expect(firstLevelOf(CoverCell.KEY, LEVELS)).toBe(41);
+    expect(firstLevelOf(CoverCell.PORTAL, LEVELS)).toBe(59);
+    expect(firstLevelOf(CoverCell.ICE, LEVELS)).toBe(79);
   });
 
-  it('引导教过的机制里，除了冰面都在前 200 关出现（冰面在 705）', () => {
+  it('引导教过的机制全部在前 100 关内出现（关卡设计：解锁丹青前见全 5 种机制）', () => {
     const firsts = TAUGHT_IN_TUTORIAL.map((m) => firstLevelOf(m, LEVELS));
-    expect(firsts.filter((x) => x !== undefined && x < 200).length).toBeGreaterThanOrEqual(2);
+    expect(firsts.filter((x) => x !== undefined && x <= 100).length).toBe(firsts.length);
   });
 
   it('单向门**不在**引导里教（所以正式关首见提示是它最重要的场景）', () => {
-    // 这条是这整个功能的存在理由：单向门第 13 关就出现，而引导没教。
+    // 这条是这整个功能的存在理由：单向门第 11 关就出现，而引导没教。
     const taught = new Set(TAUGHT_IN_TUTORIAL);
     expect(taught.has(CoverCell.ONEWAY)).toBe(false);
-    expect(firstLevelOf(CoverCell.ONEWAY, LEVELS)).toBe(13);
+    expect(firstLevelOf(CoverCell.ONEWAY, LEVELS)).toBe(11);
   });
 
   it('每种机制都有说明卡（漏一种就等于那种机制永远不提示）', () => {
@@ -190,8 +190,8 @@ describe('分批加载', () => {
 
   it('前 50 关能扫到单向门与星屑', () => {
     const first50 = LEVELS.slice(0, 50);
-    expect(firstLevelOf(CoverCell.ONEWAY, first50)).toBe(13);
-    expect(firstLevelOf(CoverCell.SHARD, first50)).toBe(33);
+    expect(firstLevelOf(CoverCell.ONEWAY, first50)).toBe(11);
+    expect(firstLevelOf(CoverCell.SHARD, first50)).toBe(25);
   });
 });
 
@@ -225,8 +225,8 @@ describe('按真实表走一遍：前 200 关总共会弹几次卡', () => {
         markSeen(seen, lv);
       }
     }
-    // 单向门 13 / 星屑 33 / 钥匙门 65 / 传送门 153 —— 冰面在 705，扫不到
-    expect(shows).toBe(4);
+    // 单向门 11 / 星屑 25 / 钥匙门 41 / 传送门 59 / 冰面 79 —— 前 100 关全部见全
+    expect(shows).toBe(5);
   });
 });
 

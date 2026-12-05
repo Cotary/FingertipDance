@@ -131,7 +131,7 @@ func DefaultPlatformConfig() PlatformConfig {
 		Features: FeaturesConfig{Hint: true, Skip: true, ShareChallenge: true, MechIntro: true},
 		Themes: []ThemeConfig{
 			{ID: "mise", Name: "秘色天青", Unlock: "free", Value: 0},
-			{ID: "mingsha", Name: "鸣沙丹青", Unlock: "milestone", Value: 60},
+			{ID: "mingsha", Name: "鸣沙丹青", Unlock: "milestone", Value: 100},
 		},
 	}
 }

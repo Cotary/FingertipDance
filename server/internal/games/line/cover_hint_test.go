@@ -139,8 +139,8 @@ func TestHintRouteIsRegistered(t *testing.T) {
 	if !contains(src, "/cover/hint") {
 		t.Error("main.go 里没有注册 /cover/hint 路由")
 	}
-	if !contains(src, "CoverHintHandler(coverLevelDB)") {
-		t.Error("main.go 没有把 coverLevelDB 传给提示处理器")
+	if !contains(src, "CoverHintHandlerGuarded(coverLevelDB") {
+		t.Error("main.go 没有把 coverLevelDB 传给带防护的提示处理器")
 	}
 }
 
@@ -156,4 +156,41 @@ func indexOf(s, sub string) int {
 		}
 	}
 	return -1
+}
+
+// TestHintLevelAllowed 未解锁关拦截：只放行已通关关与下一关。
+func TestHintLevelAllowed(t *testing.T) {
+	cases := []struct {
+		idx, max int
+		want     bool
+	}{
+		{1, 0, true},   // 新玩家第 1 关
+		{38, 37, true},  // 正在攻克的下一关
+		{10, 37, true},  // 已通关的旧关
+		{39, 37, false}, // 超前一关以上
+		{1000, 0, false},
+		{0, 5, false},    // 非法关号
+		{-1, 5, false},
+	}
+	for _, c := range cases {
+		if got := hintLevelAllowed(c.idx, c.max); got != c.want {
+			t.Errorf("hintLevelAllowed(%d, %d) = %v，期望 %v", c.idx, c.max, got, c.want)
+		}
+	}
+}
+
+// TestHintLimiterBlocksBurst 单用户频控：突发超过 10 次后被拒，且按 key 隔离。
+func TestHintLimiterBlocksBurst(t *testing.T) {
+	rl := NewHintLimiter()
+	for i := 0; i < 10; i++ {
+		if !rl.Allow("1") {
+			t.Fatalf("第 %d 次请求不该被限流", i+1)
+		}
+	}
+	if rl.Allow("1") {
+		t.Error("第 11 次突发请求应被限流")
+	}
+	if !rl.Allow("2") {
+		t.Error("另一个用户不该受影响")
+	}
 }

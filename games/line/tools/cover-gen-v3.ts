@@ -229,12 +229,26 @@ function main(): void {
     for (let i = 1; i < ws.length; i++) {
       const drop = ws[i - 1].diff - ws[i].diff;
       if (drop > worstDrop) worstDrop = drop;
-      // 允许 8 分的回落：难度分是「测量值」不是「设定值」，
-      // 池里的候选难度分布不连续，硬要求单调会让门禁频繁误报。
-      if (drop > 8) {
+      // 允许回落：10 关一周期的「锯齿波浪」（喘息 -5 / 小考 +5）本来就会让相邻关
+      // 出现约 10 分的落差，再加上难度分是「测量值」、池里候选分布不连续的 2~4 分误差，
+      // 所以阈值取理论上界 22（峰谷差 10 + 两端各 BAND=6 的选择带宽）。真正的趋势由「十关均值」门禁把关。趋势是否单调由下面的「十关均值」判定。
+      if (drop > 22) {
         monotonicDiff = false;
         break;
       }
+    }
+  }
+  // 十关均值趋势：每 10 关取均值，世界内相邻两组的回落不得超过 4 分（锯齿被平均掉之后应当单调）。
+  let trendOk = true;
+  let worstTrendDrop = 0;
+  for (const wp of WORLDS) {
+    const ws = levels.filter((l) => l.idx >= wp.from && l.idx <= wp.to);
+    let prevAvg = -Infinity;
+    for (let i = 0; i + 10 <= ws.length; i += 10) {
+      const avg = ws.slice(i, i + 10).reduce((s, l) => s + l.diff, 0) / 10;
+      if (prevAvg - avg > worstTrendDrop) worstTrendDrop = prevAvg - avg;
+      if (prevAvg - avg > 4) trendOk = false;
+      prevAvg = avg;
     }
   }
   // **障碍形态**：本游戏是 cover 模式 —— 玩家覆盖的是**可走格**，
@@ -254,7 +268,8 @@ function main(): void {
   });
   gates.push({ name: '平均难度偏差 <= 8', ok: avgDev <= 8, detail: `${avgDev.toFixed(2)}` });
   gates.push({ name: '规模随世界单调不降', ok: monotonic, detail: monotonic ? '通过' : '有回退' });
-  gates.push({ name: '世界内难度单调不降', ok: monotonicDiff, detail: monotonicDiff ? '通过' : `最大回落 ${worstDrop}` });
+  gates.push({ name: '世界内相邻关回落 <= 22（锯齿波浪）', ok: monotonicDiff, detail: monotonicDiff ? `最大回落 ${worstDrop}` : `最大回落 ${worstDrop}` });
+  gates.push({ name: '世界内十关均值趋势不降', ok: trendOk, detail: trendOk ? '通过' : `最大回落 ${worstTrendDrop.toFixed(1)}` });
   gates.push({
     name: '关卡含障碍',
     ok: levels.length > 0 && withObstacle / levels.length >= 0.8,

@@ -429,7 +429,7 @@ function carveDomino(
    * 固定铺满预算会让大盘必然不可解（见上），而且形状单一。
    * 在 1..maxCount 里随机取，多样性与可解率同时改善。
    */
-  const target = rng.int(1, maxCount);
+  const target = maxCount <= 1 ? 1 : rng.int(1, maxCount);
 
   // 随机打散后逐块放
   const order = rng.shuffle(dominos);

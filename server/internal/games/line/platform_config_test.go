@@ -32,8 +32,8 @@ func TestDefaultPlatformConfigKeepsLegacyBehavior(t *testing.T) {
 	if c.Themes[0].ID != "mise" || c.Themes[0].Unlock != "free" {
 		t.Errorf("默认第一套主题应为 mise/free，实际 = %+v", c.Themes[0])
 	}
-	if c.Themes[1].ID != "mingsha" || c.Themes[1].Unlock != "milestone" || c.Themes[1].Value != 60 {
-		t.Errorf("默认第二套主题应为 mingsha/milestone/60，实际 = %+v", c.Themes[1])
+	if c.Themes[1].ID != "mingsha" || c.Themes[1].Unlock != "milestone" || c.Themes[1].Value != 100 {
+		t.Errorf("默认第二套主题应为 mingsha/milestone/100，实际 = %+v", c.Themes[1])
 	}
 }
 

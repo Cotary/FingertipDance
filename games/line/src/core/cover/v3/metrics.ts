@@ -52,6 +52,12 @@ export interface Metrics {
   mechKinds: number;
   /** 解数（分档计数，上界 9）。 */
   solutionCount: number;
+  /**
+   * 求解器平均展开节点数（回溯量，人类体感难度的代理指标）。
+   *
+   * 可选：老调用点 / 老测试不传时按 0 处理（决策迷惑度只剩诱饵项）。
+   */
+  searchNodes?: number;
 }
 
 /**
@@ -287,6 +293,11 @@ export function measure(rs: RuleSet, path: number[]): Metrics {
 export interface DiffContext {
   /** 机制项归一（0 = 本世界无机制）。 */
   mechTerm: number;
+  /**
+   * 按人类烧脑程度分级的机制认知负荷（0..1，见 mechCognitiveWeight）。
+   * 不传时退回 mechTerm。
+   */
+  mechWeight?: number;
   /** 诱饵项归一。 */
   baitTerm: number;
   /**
@@ -386,53 +397,69 @@ export const SIZE_CEIL = 121;
    - mechanics: world-configured (one-way doors, shards, keys, portals, ice).
  *   - baits: branches that look walkable but lead nowhere.
  */
+/** 单个机制的认知负荷基础权重（按人类上手的烧脑程度）。 */
+const MECH_BASE_WEIGHT: Record<string, number> = {
+  oneway: 0.25,
+  shard: 0.45,
+  keygate: 0.65,
+  portal: 0.85,
+  ice: 0.85,
+};
+
+/**
+ * 一组机制的认知负荷（0..1）。
+ *
+ * 取最重的一个为底，其余机制按 0.35 折算叠加，多机制同时出现再额外 +0.10
+ * （两种规则同时在脑子里跑，比各自单独出现更累）。
+ */
+export function mechCognitiveWeight(mechs: readonly string[]): number {
+  if (mechs.length === 0) return 0;
+  const ws = mechs.map((m) => MECH_BASE_WEIGHT[m] ?? 0.5).sort((a, b) => b - a);
+  let v = ws[0];
+  for (let i = 1; i < ws.length; i++) v += ws[i] * 0.35;
+  if (mechs.length >= 2) v += 0.1;
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+/**
+ * 难度分 0..100 —— 按「人类真实的重来成本」建模，而不是按盘面大小或障碍多少。
+ *
+ * ```
+ * raw = 0.35 * 迷惑度(回溯 + 深诱饵)
+ *     + 0.25 * 解空间稀缺度(解数)
+ *     + 0.25 * 认知负荷(转弯密度 + 端点固定 + 机制权重)
+ *     + 0.15 * 盘面视野负荷(温和，不再主导)
+ * ```
+ *
+ * - 回溯量用 `log10(searchNodes)`：启发式求解器都要回溯很多次 = 正确路线反直觉；
+ * - 转弯用**密度**（转弯数 / 格数），避免盘面一放大就全部饱和；
+ * - 尺寸只占 15%：精巧的 5×6 可以比空旷的 7×7 分数更高。
+ */
 export function computeDiff(m: Metrics, ctx: DiffContext): number {
   const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
-  // Uniqueness: fewer solutions = harder (core signal).
-  //
-  // 归一化到 **解数 1~4** 而不是 1~9：
-  // 实测 5×6 盘上解数普遍在 1~4 之间（p50 ≈ 2），
-  // 用 1~9 归一会把所有关卡的这一项都压在 0.75~0.88 的窄带里，失去区分度。
-  const uniqTerm = m.solutionCount > 0 ? clamp01(1 - (m.solutionCount - 1) / 3) : 1;
-  // Decision load: turn count.
-  //
-  // 归一化到 **转弯 6~20**：实测 5×6 盘上转弯数在 10~18 之间，
-  // 用 50 归一会把这一项压在 0.2~0.36 的窄带里。
-  const turnTerm = clamp01((m.turns - 6) / 14);
-  // Topology pressure: long forced corridor ratio.
-  // 实测 5×6 盘的走廊占比在 0.05~0.09，归一到 0.15 才有区分度。
-  const topologyTerm = clamp01(m.corridorRatio / 0.15);
-  // Endpoint pinning: D=0 (both free) is easiest, D=2 (both pinned) is hardest.
-  //
-  // **这一项以前是缺的** —— 注释里一直写着「端点固定度用 m.deadEnds」，
-  // 但 `computeDiff` 根本没用到它。
-  // 结果是：钉死起终点只影响**玩法**，对**难度分**毫无贡献。
-  // 尺寸统一成 5×6 之后规模项不再有区分度，这一项就成了世界间难度递进的主力。
+  // ① 决策迷惑度（35%）
+  const nodes = m.searchNodes ?? 0;
+  const backtrackTerm = nodes > 0 ? clamp01((Math.log10(nodes + 1) - 1.2) / 2.3) : 0;
+  const confusionTerm = 0.65 * backtrackTerm + 0.35 * clamp01(ctx.baitTerm);
+
+  // ② 解空间稀缺度（25%）：1 解 = 1.0，6+ 解 = 0.0；count=0（没采到）按唯一解处理
+  const uniqTerm = m.solutionCount > 0 ? clamp01(1 - (m.solutionCount - 1) / 5) : 1;
+
+  // ③ 人类认知负荷（25%）
+  const turnDensity = m.required > 0 ? m.turns / m.required : 0;
+  const turnTerm = clamp01((turnDensity - 0.22) / 0.38);
   const endTerm = clamp01(m.deadEnds / 2);
-  // Branch pressure: 分叉越多 → 每一步的选择越多 → 决策负担越大。
-  // 实测 5×6 盘上分叉数在 15~22 之间。
-  const branchTerm = clamp01((m.branches - 10) / 14);
+  const mechLoad = clamp01(ctx.mechWeight ?? ctx.mechTerm);
+  const cognitiveTerm = 0.35 * turnTerm + 0.25 * endTerm + 0.4 * mechLoad;
 
-  const structureTerm = clamp01(
-    0.24 * uniqTerm +
-    0.19 * turnTerm +
-    0.13 * topologyTerm +
-    0.13 * endTerm +
-    0.09 * branchTerm +
-    0.14 * ctx.mechTerm +
-    0.08 * ctx.baitTerm
-  );
-
-  // 规模缩放：阶梯模式下按面积曲线，统一尺寸时恒为 1。
+  // ④ 盘面视野负荷（15%）
   const floor = ctx.sizeFloor ?? SIZE_FLOOR;
   const ceil = ctx.sizeCeil ?? SIZE_CEIL;
-  const sizeNorm = ceil > floor ? clamp01((m.required - floor) / (ceil - floor)) : 1;
-  const sizeScale = Math.pow(sizeNorm, 0.8);
+  const sizeNorm = ceil > floor ? clamp01((m.required - floor) / (ceil - floor)) : 0.5;
+  const worldHint = clamp01(ctx.worldTerm ?? 0);
+  const scopeTerm = 0.7 * Math.pow(sizeNorm, 0.85) + 0.3 * worldHint;
 
-  // 世界项：难度阶梯的位置（0 = 第一世界，1 = 最后世界）。
-  const worldTerm = clamp01(ctx.worldTerm ?? 0);
-
-  const diff = 100 * sizeScale * (0.6 * worldTerm + 0.4 * structureTerm);
-  return Math.max(0, Math.min(100, Math.round(diff)));
+  const raw = 0.35 * confusionTerm + 0.25 * uniqTerm + 0.25 * cognitiveTerm + 0.15 * scopeTerm;
+  return Math.max(0, Math.min(100, Math.round(clamp01(raw) * 100)));
 }

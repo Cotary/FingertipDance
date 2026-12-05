@@ -113,3 +113,53 @@ describe('引导关定义', () => {
     expect(MAIN).toContain('progress.current.tutorialDone && !loginRes.tutorialDone');
   });
 });
+
+describe('引导关的界面元素（这轮实测发现的三个问题）', () => {
+  it('关号负数不能 padStart（会得到 "0-1" 而不是 "-01"）', () => {
+    // `String(-1).padStart(3,'0')` === "0-1" —— 界面上显示成「0-1 关」
+    expect(String(-1).padStart(3, '0')).toBe('0-1');
+
+    // 正确做法：取绝对值补零，再把负号放回去
+    const fmt = (i: number) => (i < 0 ? '-' + String(-i).padStart(2, '0') : String(i).padStart(3, '0'));
+    expect(fmt(-1)).toBe('-01');
+    expect(fmt(-3)).toBe('-03');
+    expect(fmt(47)).toBe('047');
+    expect(fmt(1000)).toBe('1000');
+    // HUD 里必须用这个写法
+    const hud = readFileSync(resolve(here, '../src/ui/hud.ts'), 'utf8');
+    // 引导关现在显示为「1/3 · 引导」，不再把负数关号直接展示给玩家
+    expect(hud).toContain('${-levelIdx}/${TUTORIAL_COUNT}');
+    expect(hud).toContain("'引导'");
+  });
+
+  it('引导关不显示「跳过」与「提示」', () => {
+    // 跳过会走 onWin(-1,...) 把负数关号当正式关上报 → 服务端拒 → 玩家看到
+    // 「这一笔没能记上」，而引导关根本没成绩可记。
+    // 提示要花一次激励视频额度，而 3×3 纯空格看一眼就会。
+    expect(MAIN).toContain('!tutorialLevel && !challenge && featureOn(\'skip\')');
+    expect(MAIN).toContain('!tutorialLevel && featureOn(\'hint\')');
+  });
+
+  it('没有跳过时「返回」居中占满整行（否则左边空一块像按钮没加载）', () => {
+    expect(MAIN).toContain('backHomeBtnFull');
+    // 整宽 = 页级出血内，从 44 起到右 44
+    expect(MAIN).toContain('w: DESIGN_W - 88');
+  });
+
+  it('引导关图例只画本关真实出现的类型（否则剧透后面三关）', () => {
+    // 第 1 关是 3×3 纯空格：七个图例里六个不存在，全画出来会让新玩家
+    // 以为要先学会传送门/冰面
+    expect(MAIN).toContain('tutorialLegendOf');
+    expect(MAIN).toContain('tutorialLevel ? 900 : 1008');
+  });
+
+  it('引导图例不再兜底塞「墨石」（纯空格关连石头都没有）', () => {
+    // 只取函数体（跳过注释），断言末尾是纯 filter、没有"至少给一枚"的兜底
+    const mainSrc = MAIN;
+    const start = mainSrc.indexOf('function tutorialLegendOf');
+    const body = mainSrc.slice(start, mainSrc.indexOf('\n}', start));
+    const code = body.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
+    expect(code).toContain('return LEGEND_META.filter((m) => present.has(m.type))');
+    expect(code).not.toMatch(/if \(out\.length === 0\)|out\.length > 0 \? out/);
+  });
+});

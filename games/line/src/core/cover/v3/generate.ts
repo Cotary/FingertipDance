@@ -21,7 +21,7 @@ import type { Rng } from '../../rng';
 import { levelSeed, mulberry32 } from '../../rng';
 import { designShape, isConnected, fourNeighbors, type ShapeFamily, type DesignResult } from './design';
 import { carveAndVerify } from './carve';
-import { computeDiff, measure, type DiffContext, type Metrics } from './metrics';
+import { computeDiff, measure, mechCognitiveWeight, type DiffContext, type Metrics } from './metrics';
 import { buildRuleSet, replay, type RuleSet } from './rules';
 import { splicePortals } from './portal';
 import { estimateSolutions } from './solcount';
@@ -131,71 +131,95 @@ export interface Candidate {
  */
 export const WORLDS: WorldParams[] = [
   {
-    // 世界一 苗圃：5×6，规模 26~28 —— 教学「铺满全盘」
-    //
-    // **尺寸对齐设计文档 §6.3**（世界一 = 5×5）。
-    // v3 初版用 4×4 起，但 4×4 的形状空间太小：
-    // 洞预算最多 2 格，而形状库的最小挖洞单位也是 2 格（骨牌），
-    // 于是 4×4 的每一关都是**满矩形**（实测 5 关共用一个指纹）。
-    from: 1, to: 12, w: 5, h: 5, w2: 5, h2: 5,
+    // 世界一 苗圃：4×5，无机制 —— 30 秒一局，建立「一笔铺满」的手感与连胜惯性
+    from: 1, to: 10, w: 4, h: 5, w2: 4, h2: 5,
     endpoints: 'free', mechs: [], families: ['domino', 'notch', 'corner', 'scatter'], scatterPairs: 0,
-    /**
-     * 难度目标 = **v3 公式的实测分位带**（p10~p90），不是设计文档 v2 的值。
-     *
-     * 设计文档 §6.3 的难度目标（5–10 / 10–14 / … / 32–40）是**v2 公式**的校准值，
-     * v2 的 `diff` 与 v3 的 `diff`（0..100、规模基线 × 结构系数）**不同量纲**，
-     * 直接套用会导致「目标永远够不到」（实测偏差 8.7，门禁要求 ≤ 8）。
-     *
-     * 现在这里写的是 v3 公式在 1000 关全量生产下的实测分位带，
-     * 与 `pool.ts` 的 `calibrateTargets`（按池子实测分布校准）**一致**。
-     */
-    diffRange: [11, 15],
-    // 挖 0~12%：5×6=30 格 → 挖 0~2 格（规模 28~30）
-    holeRatio: [0, 0.12],
+    diffRange: [20, 28],
+    holeRatio: [0, 0.10],
   },
   {
-    // 世界二 石溪：6×6，规模 24~28 —— 引入单向门
-    from: 13, to: 32, w: 6, h: 6, w2: 6, h2: 6,
+    // 世界二 石溪：5×5 —— 第 11 关引入单向门
+    from: 11, to: 24, w: 5, h: 5, w2: 5, h2: 5,
     endpoints: 'free', mechs: ['oneway'], families: ['corner', 'notch', 'island', 'domino'], scatterPairs: 1,
-    diffRange: [23, 30],
+    diffRange: [27, 36],
+    holeRatio: [0, 0.14],
+  },
+  {
+    // 世界三 苔原：5×6 —— 钉起点 + 第 25 关引入星屑顺序
+    from: 25, to: 40, w: 5, h: 6, w2: 5, h2: 6,
+    endpoints: 'start', mechs: ['shard'], families: ['domino', 'notch', 'scatter', 'composite'], scatterPairs: 1,
+    diffRange: [34, 44],
     holeRatio: [0, 0.16],
   },
   {
-    // 世界三 苔原：7×7，规模 24~28 —— 钉起点 + 星星
-    from: 33, to: 64, w: 7, h: 7, w2: 7, h2: 7,
-    endpoints: 'start', mechs: ['shard'], families: ['domino', 'notch', 'scatter', 'composite'], scatterPairs: 1,
-    diffRange: [36, 42],
-    holeRatio: [0, 0.20],
-  },
-  {
-    // 世界四 熔炉：8×8，规模 24~28 —— 钥匙门
-    from: 65, to: 152, w: 8, h: 8, w2: 8, h2: 8,
+    // 世界四 熔炉：5×6 —— 第 41 关引入钥匙与门
+    from: 41, to: 58, w: 5, h: 6, w2: 5, h2: 6,
     endpoints: 'start', mechs: ['keygate'], families: ['domino', 'notch', 'scatter', 'island'], scatterPairs: 2,
-    diffRange: [44, 50],
-    holeRatio: [0, 0.24],
+    diffRange: [38, 46],
+    holeRatio: [0, 0.18],
   },
   {
-    // 世界五 深井：8×8→9×9，规模 24~28 —— 钉两端 + 传送门
-    from: 153, to: 404, w: 8, h: 8, w2: 9, h2: 9,
+    // 世界五 深井：6×6 —— 钉两端；第 59 关传送门、第 79 关冰面（见 `mechsForLevel`）
+    from: 59, to: 100, w: 6, h: 6, w2: 6, h2: 6,
     endpoints: 'both', mechs: ['portal'], families: ['domino', 'scatter', 'notch', 'composite'], scatterPairs: 2,
-    diffRange: [54, 59],
-    holeRatio: [0, 0.28],
+    diffRange: [42, 50],
+    holeRatio: [0, 0.22],
   },
   {
-    // 世界六 云阶：9×9，规模 22~28 —— 隘口 + 诱饵
-    from: 405, to: 704, w: 9, h: 9, w2: 9, h2: 9,
+    // 世界六 云阶：6×6 → 6×7 —— 双机制章节，每 50 关换一组（见 `mechsForLevel`）
+    from: 101, to: 400, w: 6, h: 6, w2: 6, h2: 7,
     endpoints: 'both', mechs: ['oneway', 'shard'], families: ['scatter', 'composite', 'domino'], scatterPairs: 3,
-    diffRange: [68, 75],
-    holeRatio: [0, 0.30],
+    diffRange: [50, 58],
+    holeRatio: [0.06, 0.24],
   },
   {
-    // 世界七 星穹：10×10→11×11，规模 22~28 —— 冰块
-    from: 705, to: 1000, w: 10, h: 10, w2: 11, h2: 11,
-    endpoints: 'both', mechs: ['oneway', 'shard', 'ice'], families: ['composite', 'domino'], scatterPairs: 3,
-    diffRange: [79, 87],
-    holeRatio: [0, 0.30],
+    // 世界七 星穹：封顶 7×7 —— 三机制章节，每 150 关换一组（见 `mechsForLevel`）。
+    // 难度靠机制混搭 + 回溯深度，而不是继续放大盘面。
+    from: 401, to: 1000, w: 7, h: 7, w2: 7, h2: 7,
+    endpoints: 'both', mechs: ['oneway', 'shard', 'keygate'], families: ['composite', 'domino'], scatterPairs: 3,
+    diffRange: [57, 68],
+    holeRatio: [0.10, 0.26],
   },
 ];
+
+/**
+ * 某一关实际启用的机制（**子章节轮换**）。
+ *
+ * `WORLDS[].mechs` 只是该世界的「默认机制」；真正的投放按关号细分：
+ *
+ * - 1~100 关：把 5 种机制逐个巡礼完（首现 11 / 25 / 41 / 59 / 79），
+ *   让玩家在解锁丹青之前就见全规则；
+ * - 101~400 关：每 50 关换一组**双机制**，告别单一机制连打；
+ * - 401~1000 关：每 150 关换一组**三机制**（单关最多 3 种，棋盘不至于过杂）。
+ *
+ * 地图上的 7 个世界（名字 / 配色）保持不变，这里只改世界内部的机制节奏。
+ */
+export function mechsForLevel(idx: number): MechKind[] {
+  if (idx <= 10) return [];
+  if (idx <= 24) return ['oneway'];
+  if (idx <= 40) return ['shard'];
+  if (idx <= 58) return ['keygate'];
+  if (idx <= 78) return ['portal'];
+  if (idx <= 100) return ['ice'];
+  if (idx <= 400) {
+    const groups: MechKind[][] = [
+      ['oneway', 'shard'],
+      ['oneway', 'ice'],
+      ['portal', 'shard'],
+      ['keygate', 'ice'],
+      ['keygate', 'portal'],
+      ['portal', 'ice'],
+    ];
+    return groups[Math.min(groups.length - 1, Math.floor((idx - 101) / 50))].slice();
+  }
+  const groups: MechKind[][] = [
+    ['oneway', 'shard', 'keygate'],
+    ['oneway', 'shard', 'ice'],
+    ['oneway', 'portal', 'shard'],
+    ['keygate', 'portal', 'ice'],
+  ];
+  return groups[Math.min(groups.length - 1, Math.floor((Math.max(401, idx) - 401) / 150))].slice();
+}
 
 /**
  * 关号对应的洞预算（绝对格数）。
@@ -317,7 +341,7 @@ export interface SizeConfig {
 /**
  * 当前的尺寸配置。
  *
- * ## 当前值：全表统一 5×6
+ * ## 当前值：阶梯 + 封顶 7×7（401~1000 关封顶，未来 1000+ 关靠机制混搭而非放大盘面）
  *
  * 用户反馈「太难了」→ 先把整表尺寸压到 5×6（30 格）试水。
  * 相比世界七原来的 11×11（121 格），规模降到 **1/4**。
@@ -325,8 +349,8 @@ export interface SizeConfig {
  * **改回阶梯**：把 `uniform` 设为 `null`、`cap` 设为 `null` 即可。
  */
 export const SIZE_CONFIG: SizeConfig = {
-  uniform: { w: 5, h: 6 },
-  cap: null,
+  uniform: null,
+  cap: { w: 7, h: 7 },
 };
 
 /**
@@ -895,7 +919,8 @@ export function generateCandidate(
   const wp = worldOf(idx);
   const { w, h } = sizeOf(idx);
   const genStart = Date.now();
-  const seed = levelSeed(globalSeed, idx) + attempt * 7919;
+  // 必须收敛回 uint32：服务端把 seed 解析为 uint32，溢出会让整张关卡表加载失败
+  const seed = (levelSeed(globalSeed, idx) + attempt * 7919) >>> 0;
   const rng = mulberry32(seed);
 
   /**
@@ -1074,7 +1099,8 @@ export function generateCandidate(
   //
   // 所以顺序是：**先拼接出一条带跳跃的解**，再把传送门放到跳跃的两端。
   // 拼接保证：跳跃边两端在解里**逐位相邻**，与规则的消耗序列完全对齐。
-  const plan = mechPlan(wp.mechs, cells.length);
+  const mechs = mechsForLevel(idx);
+  const plan = mechPlan(mechs, cells.length);
   let portalCells: Array<[number, number]> = [];
   if (plan.portal > 0) {
     const spliced = splicePortals(rs, path, rng, plan.portal);
@@ -1157,9 +1183,16 @@ export function generateCandidate(
     path,
   );
   metrics.solutionCount = est.count;
+  // 求解器平均回溯量：人类体感难度的核心代理指标（见 computeDiff 的「决策迷惑度」）。
+  metrics.searchNodes = est.avgExpanded;
+
+  // 反「伪难题」：强制走廊占比过高的中大盘，障碍再多也只是沿管子描线，没有解谜乐趣。
+  // 小盘（<= 24 格）不卡，免得世界一的形状空间被掏空。
+  if (metrics.required > 24 && metrics.corridorRatio > MAX_CORRIDOR_RATIO) return null;
   const range = sizeRange();
   const ctx: DiffContext = {
-    mechTerm: mechTermOf(wp.mechs, cells.length),
+    mechTerm: mechTermOf(mechs, cells.length),
+    mechWeight: mechCognitiveWeight(mechs),
     baitTerm: Math.min(1, metrics.maxBaitDepth / 6),
     // 规模归一区间跟着当前尺寸配置走 —— 见 `sizeRange` 的说明。
     sizeFloor: range.floor,
@@ -1192,6 +1225,9 @@ export function generateCandidate(
     genMs: Date.now() - genStart,
   };
 }
+
+/** 中大盘允许的最长强制走廊占比；超过即视为「描线管子盘」，丢弃该候选。 */
+export const MAX_CORRIDOR_RATIO = 0.45;
 
 /** 生成一关（内部重试）。失败返回 null。 */
 export function generateLevel(idx: number, globalSeed: number): Candidate | null {

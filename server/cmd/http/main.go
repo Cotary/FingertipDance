@@ -223,7 +223,7 @@ func main() {
 		auth.POST("/cover/share", line.ShareChallengeHandler(db))
 		// 提示：**查参考解**，O(1) 切片，零计算。
 		// 玩家走岔时返回 fromReference=false，客户端退回实时求解。
-		auth.POST("/cover/hint", line.CoverHintHandler(coverLevelDB))
+		auth.POST("/cover/hint", line.CoverHintHandlerGuarded(coverLevelDB, db, line.NewHintLimiter(), cfg.Debug.Enabled))
 		// 通关判定：**服务端按完整规则回放**玩家上送的路径。
 		// 客户端那份 `isCoverSolved` 只做即时反馈，不作数。
 		auth.POST("/cover/verify", line.CoverVerifyHandler(coverLevelDB))

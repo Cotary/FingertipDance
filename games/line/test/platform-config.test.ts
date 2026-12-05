@@ -111,17 +111,17 @@ describe('激励视频每日额度', () => {
 describe('applyThemeUnlocks：主题解锁条件下发', () => {
   it('覆盖后按新关号判定，撤销后回落到本地常量', () => {
     const mingsha = themeById('mingsha')!;
-    // 本地常量：60 关解锁
-    expect(themeUnlocked(mingsha, 59, new Set())).toBe(false);
+    // 本地常量：100 关解锁
+    expect(themeUnlocked(mingsha, 99, new Set())).toBe(false);
 
     applyThemeUnlocks([{ id: 'mingsha', unlock: 'milestone', value: 10 }]);
     expect(themeUnlocked(mingsha, 10, new Set())).toBe(true);
     expect(themeUnlocked(mingsha, 9, new Set())).toBe(false);
 
-    // 服务端不再下发（或回滚）：必须回到 60，而不是停在 10
+    // 服务端不再下发（或回滚）：必须回到 100，而不是停在 10
     applyThemeUnlocks([]);
     expect(themeUnlocked(mingsha, 10, new Set())).toBe(false);
-    expect(themeUnlocked(mingsha, 60, new Set())).toBe(true);
+    expect(themeUnlocked(mingsha, 100, new Set())).toBe(true);
   });
 
   it('服务端多出来的 / 拼错的 id 不影响本地主题', () => {
@@ -140,8 +140,8 @@ describe('applyThemeUnlocks：主题解锁条件下发', () => {
     expect(THEMES[0].id).toBe('mise');
     expect(THEMES[1].id).toBe('mingsha');
 
-    // 把秘色改成里程碑 100 关，鸣沙（60）应该排前面
-    applyThemeUnlocks([{ id: 'mise', unlock: 'milestone', value: 100 }]);
+    // 把秘色改成里程碑 200 关，鸣沙（100）应该排前面
+    applyThemeUnlocks([{ id: 'mise', unlock: 'milestone', value: 200 }]);
     expect(THEMES[0].id).toBe('mingsha');
     expect(THEMES[1].id).toBe('mise');
   });

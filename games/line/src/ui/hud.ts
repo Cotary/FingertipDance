@@ -3,6 +3,7 @@ import { roundRect } from '../render/board';
 import { THEME, type Theme } from './theme';
 import { CLAY, CLAY_UI, clayBlock, clayDisc, clayInset, clayStar, clayText, rrectPts, tracePts, type ClayColor } from './clay';
 import { clayFrom, type ThemeChrome } from '../render/themes/types';
+import { TUTORIAL_COUNT } from '../game/tutorial';
 
 /** 游戏内配色。保留此名以兼容既有引用（黏土版内部不读颜色，只用黏土 token）。 */
 export const COLORS = THEME;
@@ -94,6 +95,20 @@ export function hitButton(b: Button, x: number, y: number): boolean {
   return x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
 }
 
+/** 结算页里程碑进度条的数据。 */
+export interface ResultMilestone {
+  /** 标题，如「第 100 关解锁 · 鸣沙丹青」 */
+  label: string;
+  /** 当前已通关数 */
+  current: number;
+  /** 目标关号（100 关前为 100，之后为下一个百关） */
+  target: number;
+  /** 动画插值后的显示比例 0..1 */
+  displayRatio: number;
+  /** 丹青暖色进度条（冲丹青阶段为 true） */
+  accentDanqing?: boolean;
+}
+
 /** cover 模式的进度读数。 */
 export interface CoverProgress {
   /** 已铺格数 */
@@ -126,19 +141,20 @@ export function drawPlayFootnote(
   const mid = String(undos);
   const tail = ' 次 · 零重来 = ★★★';
 
-  ctx.save();
-  ctx.font = `300 ${size}px ${SANS_FONT}`;
-  const w = (s: string) =>
-    [...s].reduce((a, ch) => a + advanceOf(ctx, ch, size), 0) + track * Math.max(0, [...s].length - 1);
-  const total = w(head) + w(mid) + w(tail) + track * 2;
-  ctx.restore();
+  // 必须用带 save/font/restore 的 trackedWidth 提前算好三段宽度；
+  // 此前在 ctx.restore() 之后再调用依赖 ctx.font 的闭包 w(head)，导致用默认 10px 字体测宽，
+  // 让中间数字与「来」字重叠（实测渲染成「本关重0来次」）。
+  const wHead = trackedWidth(ctx, head, size, track, 300, SANS_FONT);
+  const wMid = trackedWidth(ctx, mid, size, track, 300, SANS_FONT);
+  const wTail = trackedWidth(ctx, tail, size, track, 300, SANS_FONT);
+  const total = wHead + wMid + wTail + track * 2;
 
   let x = DESIGN_W / 2 - total / 2;
   const base = 1140;
   sansTextLeft(ctx, head, x, base, size, dim, track, 300);
-  x += w(head) + track;
+  x += wHead + track;
   sansTextLeft(ctx, mid, x, base, size, num, track, 300);
-  x += w(mid) + track;
+  x += wMid + track;
   sansTextLeft(ctx, tail, x, base, size, dim, track, 300);
 }
 
@@ -578,7 +594,16 @@ export function drawHud(
   }
 
   // ── 右：关号（衬线金字，像刻在铜牌上）。两级右对齐：047 在 116，「关」压到 157
-  const lv = String(levelIdx).padStart(3, '0');
+  //
+  // ## 负数关号（新手引导）显示为「1/3 · 引导」而非「-01 关」
+  //
+  // 引导关内部编号为 -1 / -2 / -3，直接带负号展示会让新玩家误以为是显示 Bug；
+  // 改为正向进度（1/3、2/3、3/3）配「引导」副标，与正式关「037 / 关」同构。
+  const isTutorial = levelIdx < 0;
+  const lv = isTutorial
+    ? `${-levelIdx}/${TUTORIAL_COUNT}`
+    : String(levelIdx).padStart(3, '0');
+  const lvUnit = isTutorial ? '引导' : '关';
   const rightX = DESIGN_W - pad;
   const gold = chrome ? chrome.fill : '#D4AF6A';
   // 关号比「关」亮一档（定稿 g200/g300 的层级）。不能用 primaryInk ——
@@ -591,8 +616,8 @@ export function drawHud(
   // 加粗会把它变成"还能点的按钮"
   const lvW = trackedWidth(ctx, lv, 52, 3, 300);
   trackedText(ctx, lv, rightX - lvW, 116, 52, goldHi, 3, 300);
-  const gw = trackedWidth(ctx, '关', 24, 8, 300);
-  trackedText(ctx, '关', rightX - gw, subBaseline, 24, gold, 8, 300);
+  const gw = trackedWidth(ctx, lvUnit, 24, 8, 300);
+  trackedText(ctx, lvUnit, rightX - gw, subBaseline, 24, gold, 8, 300);
 
   // 皮肤计数挪到底部进度条右侧（见 `drawProgressBar`）。
   void skinName;
@@ -904,6 +929,11 @@ export function drawResult(
    * 玩家重进这一关还能再打 —— 比"看起来过了但进度没动"清楚得多。
    */
   rejected = false,
+  /**
+   * 结算页的「里程碑进度条」（每过一关都能看到离下一个奖励还有多远）。
+   * 不传 / null = 不画（老调用点、画廊页保持原样）。
+   */
+  milestone: ResultMilestone | null = null,
 ): Button[] {
   const cx = DESIGN_W / 2;
 
@@ -1056,13 +1086,64 @@ export function drawResult(
   });
   void progressRatio;
 
+  // ── 里程碑进度条：双数据格下方一条深石底槽（距「鸣沙·丹青」/ 下一个百关还有多远）
+  const showMilestone = !!milestone && !rejected;
+  if (showMilestone && milestone) {
+    const mw = sW * 2 + sGap;
+    const mx = cx - mw / 2;
+    const my = statTop + sH + 18; // 732
+    const mh = 68;
+    ctx.beginPath();
+    roundRect(ctx, mx, my, mw, mh, 22);
+    ctx.fillStyle = 'rgba(22,36,30,0.85)';
+    ctx.fill();
+    ctx.strokeStyle = milestone.accentDanqing ? 'rgba(232,168,107,0.30)' : 'rgba(147,179,162,0.18)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    const done = milestone.current >= milestone.target;
+    trackedText(
+      ctx, milestone.label, mx + 24, my + 28, 20,
+      done || milestone.accentDanqing ? '#E8C98A' : '#D5E3D8', 3, 600, SANS_FONT,
+    );
+    const readout = `${Math.min(milestone.current, milestone.target)} / ${milestone.target}`;
+    trackedTextRight(ctx, readout, mx + mw - 24, my + 28, 20, '#B9B2A4', 2, 600);
+
+    const bx = mx + 24;
+    const bw = mw - 48;
+    const by = my + 44;
+    ctx.beginPath();
+    roundRect(ctx, bx, by, bw, 10, 5);
+    ctx.fillStyle = 'rgba(0,0,0,0.40)';
+    ctx.fill();
+    const ratio = Math.max(0, Math.min(1, milestone.displayRatio));
+    const fw = Math.max(10, bw * ratio);
+    ctx.beginPath();
+    roundRect(ctx, bx, by, fw, 10, 5);
+    const fg = ctx.createLinearGradient(bx, by, bx + bw, by);
+    if (milestone.accentDanqing) {
+      fg.addColorStop(0, '#B85A3A');
+      fg.addColorStop(1, '#E8A86B');
+    } else {
+      fg.addColorStop(0, '#6E9180');
+      fg.addColorStop(1, '#B8CFC0');
+    }
+    ctx.fillStyle = fg;
+    ctx.fill();
+    // 进度头端的一点微金光
+    ctx.beginPath();
+    ctx.arc(bx + fw - 5, by + 5, 4, 0, Math.PI * 2);
+    ctx.fillStyle = '#F2DCA8';
+    ctx.fill();
+  }
+
   // ── 解锁主题：一条**发丝金签**（信息，不是按钮）
   //
   //    设计稿没有这一条 —— 它是我们真有的功能（通关解锁主题），必须有反馈。
   //    但不能做成金块：一屏只有主按钮能用实金，「再来一条金胶囊」会立刻
   //    把主次打乱。所以压成描边签，放在按钮组下方的空白里当脚注。
   if (unlockedSkin) {
-    const bw = 520, bh = 52, bx = cx - bw / 2, by = 1116;
+    const bw = 520, bh = 52, bx = cx - bw / 2, by = showMilestone ? 1174 : 1116;
     ctx.beginPath();
     roundRect(ctx, bx, by, bw, bh, 26);
     ctx.fillStyle = 'rgba(22,36,30,0.7)';
@@ -1085,7 +1166,7 @@ export function drawResult(
   //
   // 全部通关后没有「下一关」可点了 —— 把主按钮换成「重玩本关」，
   // 免得玩家点了得到一句「已经是最后一关啦」。
-  const btnTop = 766; // 设计稿 419 CSS
+  const btnTop = showMilestone ? 824 : 766; // 设计稿 419 CSS；有里程碑条时整体下移
   const b1: Button = {
     x: 44, y: btnTop, w: DESIGN_W - 88, h: 112,
     label: isAllCleared ? '重 玩 本 关' : '下 一 关', kind: 'primary', id: isAllCleared ? 'retry' : 'next',

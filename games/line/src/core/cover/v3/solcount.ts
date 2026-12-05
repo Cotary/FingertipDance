@@ -51,6 +51,14 @@ export interface SolutionEstimate {
   samples: number;
   /** 采样命中的次数。 */
   hits: number;
+  /**
+   * 命中采样里求解器**平均展开的搜索节点数**（无命中为 0）。
+   *
+   * 这是「人类体感难度」的代理指标：启发式求解器都要回溯很多次，
+   * 说明正确路线是反直觉的；几十个节点一步到位，说明顺着走就能通。
+   * 只统计求解器自己采样得到的解，不含「已知参考解」那一条（它没有搜索量）。
+   */
+  avgExpanded: number;
 }
 
 /**
@@ -140,7 +148,7 @@ export function estimateSolutions(
    * （端点约束凭空消失）。
    */
   const rs = { ...(plainMode ? withPlain(rsIn, true) : rsIn) };
-  if (rs.n === 0) return { count: 0, band: 'unique', samples: 0, hits: 0 };
+  if (rs.n === 0) return { count: 0, band: 'unique', samples: 0, hits: 0, avgExpanded: 0 };
 
   /**
    * **传送门关卡必须用完整规则求解**（哪怕 `plainMode = true`）。
@@ -197,6 +205,8 @@ export function estimateSolutions(
   const seen = new Set<string>();
   let samples = 0;
   let hits = 0;
+  let totalExpanded = 0;
+  let solvedSamples = 0;
 
   /**
    * **固定起点**（性能关键）。
@@ -304,6 +314,8 @@ export function estimateSolutions(
     samples++;
     if (!res.path) continue;
     hits++;
+    solvedSamples++;
+    totalExpanded += res.expanded;
     seen.add(canonicalKey(rs, res.path));
   }
 
@@ -324,9 +336,10 @@ export function estimateSolutions(
   }
 
   // 一条都没找到 -> 不可解（调用方应视为生成失败）
-  if (hits === 0) return { count: 0, band: 'unique', samples, hits };
+  if (hits === 0) return { count: 0, band: 'unique', samples, hits, avgExpanded: 0 };
 
   const count = seen.size;
   const band: SolutionBand = count <= 1 ? 'unique' : count <= 3 ? 'few' : 'many';
-  return { count, band, samples, hits };
+  const avgExpanded = solvedSamples > 0 ? Math.round(totalExpanded / solvedSamples) : 0;
+  return { count, band, samples, hits, avgExpanded };
 }

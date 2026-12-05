@@ -10,12 +10,12 @@ import "testing"
 func TestThemeUnlockableOnlyWhenAdTier(t *testing.T) {
 	cfg := DefaultPlatformConfig()
 
-	// 默认两套：mise 免费、mingsha 里程碑 60 —— 都不能走广告
+	// 默认两套：mise 免费、mingsha 里程碑 100 —— 都不能走广告
 	if themeUnlockableByAd(cfg, "mise") {
 		t.Error("免费主题不该能用广告解锁")
 	}
 	if themeUnlockableByAd(cfg, "mingsha") {
-		t.Error("里程碑主题不该能用广告解锁（否则等于跳过 60 关）")
+		t.Error("里程碑主题不该能用广告解锁（否则等于跳过 100 关）")
 	}
 
 	// 运营把某套改成 ad 档之后才允许

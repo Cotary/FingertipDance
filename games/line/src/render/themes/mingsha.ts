@@ -2438,7 +2438,7 @@ export const MINGSHA_THEME = composeTheme({
   id: 'mingsha',
   name: '鸣沙丹青',
   tagline: '千年壁上的矿物色',
-  unlock: { type: 'milestone', value: 60 },
+  unlock: { type: 'milestone', value: 100 },
   chrome: CHROME,
   legend: LEGEND,
   legendMarks: LEGEND_MARKS,

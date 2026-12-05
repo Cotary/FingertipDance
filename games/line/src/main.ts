@@ -5,6 +5,7 @@ import { CoverSession } from './game/coverSession';
 import { CoverLevelStore } from './game/coverLevelStore';
 import { buildCoverRuntime, decodeCoverLevel } from './game/coverLevel';
 import { findCoverHint } from './game/coverHint';
+import { resultMilestoneOf } from './game/resultMilestone';
 import { ProgressStore } from './game/progressStore';
 import { DESIGN_W, DESIGN_H, cardOf } from './render/layout';
 import { createViewport } from './render/viewport';
@@ -421,7 +422,7 @@ const sharePanel: SharePanelState = {
   query: '',
 };
 let resultButtons: Button[] = [];
-let resultData: { levelIdx: number; steps: number; shortest: number; timeMs: number; unlockedSkin: { id: string; name: string } | null; undos: number; skipped?: boolean; rejected?: boolean } | null = null;
+let resultData: { levelIdx: number; steps: number; shortest: number; timeMs: number; unlockedSkin: { id: string; name: string } | null; undos: number; skipped?: boolean; rejected?: boolean; prevMaxLevel?: number; shownAt?: number } | null = null;
 let pressedBtn: string | null = null;
 let pendingLevel = 1;
 
@@ -741,6 +742,17 @@ function toDesign(clientX: number, clientY: number): { x: number; y: number } {
 const hintBtn: Button = { x: 44, y: 876, w: 662, h: 104, label: '提 示', kind: 'primary', id: 'hint' };
 const skipBtn: Button = { x: 44, y: 1196, w: 321, h: 88, label: '跳 过', kind: 'secondary', id: 'skip' };
 const backHomeBtn: Button = { x: 385, y: 1196, w: 321, h: 88, label: '返 回', kind: 'secondary', id: 'backHome' };
+/**
+ * 整宽的「返回」：只在没有「跳过」时用（引导关 / 挑战关 / 开关关掉时）。
+ *
+ * 不写死两份坐标而是从上面那份推出来 —— 改一处宽度时不会漏另一处，
+ * 而漏掉的表现是「按钮能点但画得错位」，最难发现。
+ */
+const backHomeBtnFull: Button = {
+  ...backHomeBtn,
+  x: 44,
+  w: DESIGN_W - 88,
+};
 
 /**
  * 盘面机制图例（设计稿 03 屏那一行六枚）。
@@ -757,6 +769,36 @@ const LEGEND_META: Array<{ type: number; kind: 'arrow' | 'star' | 'key' | 'gate'
   { type: 7, kind: 'portal', label: '传送门', bg: '#5C5192', ink: 'rgba(240,235,255,0.85)' },
   { type: 8, kind: 'ice', label: '冰面', bg: '#7FA8A0', ink: 'rgba(20,50,45,0.75)' },
 ];
+
+/**
+ * 引导关的图例：只保留**这一关盘面上真的出现**的类型（外加墨石）。
+ *
+ * ## 为什么不是"教过的都画上"
+ *
+ * 第 2 关教钥匙+冰面，但盘上只有这两种（+墨石）。把第 3 关的传送门
+ * 提前画出来，就是在第 2 关剧透第 3 关要学什么 —— 玩家的注意力会从
+ * "钥匙在哪"偏到"那个紫色的东西是什么"。
+ *
+ * 所以判据是**本关盘面**，不是"进度"。
+ *
+ * 墨石（BLOCK）始终保留：它是"不能走"的记号，任何一关看到障碍物都需要它。
+ */
+function tutorialLegendOf(st: { runtime?: { level?: { grid: Uint8Array } } } | null | undefined) {
+  const grid = st?.runtime?.level?.grid;
+  if (!grid) return LEGEND_META.slice(0, 1);
+
+  const present = new Set<number>();
+  for (const b of grid) {
+    // 机制类型值 = packCell 的高 4 位
+    present.add((b >>> 4) & 0x0f);
+  }
+  // 只画**真的出现**的类型。不再兜底塞一个「墨石」——
+  //
+  // 引导第 1 关是 3×3 纯空格，连石头都没有；硬塞一枚墨石等于告诉新玩家
+  // "这关有个你看不到的东西"，反而让人困惑。
+  // 空图例由调用方直接跳过（`drawPlayLegend` 对空数组本来就是 return）。
+  return LEGEND_META.filter((m) => present.has(m.type));
+}
 
 /** 需要显示底部导航的页面。 */
 const NAV_PAGES: NavTab[] = ['home', 'map', 'skins', 'rank', 'profile'];
@@ -960,6 +1002,8 @@ session.on((e) => {
 async function onWin(steps: number, timeMs: number, path: number[], skipped = false) {
   const level = session.state!.runtime.level;
   const undos = session.state?.undos ?? 0;
+  // 通关**前**的 maxLevel：结算页的里程碑进度条要从这里涨到通关后的值
+  const prevMaxLevel = progress.current.maxLevel;
   // 通关波次动画（级联 48ms 一粒 + 盖印），结算页延后出现
   winAnimStart = Date.now();
   fx.clear();
@@ -1061,6 +1105,8 @@ async function onWin(steps: number, timeMs: number, path: number[], skipped = fa
     // 服务端拒了这一笔：结算页据此提示「没记上」，且不显示「下一关」。
     // 不能假装通关了 —— 玩家重进这一关还能再打，进度也不会被写脏。
     rejected: rejectedByServer,
+    prevMaxLevel,
+    shownAt: Date.now(),
   };
   // **下一关 = 当前关 + 1**。
   //
@@ -1758,6 +1804,9 @@ function skipEnterCue(): void {
  * 盘面上同时只亮 5 格（`HINT_WINDOW`），玩家顺着最亮的那头走，
  * 窗口会自己往前滑 —— 不需要走两步就回来点一次提示。
  */
+/** 断网时允许本地求解提示的最大格数（6×6）。更大的盘必须联网拿服务端参考解。 */
+const LOCAL_HINT_MAX_CELLS = 36;
+
 async function useHint() {
   const st = session.state;
   if (!st) return;
@@ -1843,6 +1892,13 @@ async function useHint() {
   // 网络请求期间玩家可能已经重新起笔。此时空盘提示不再成立，
   // 再跑本地求解也只会算「当前线头之后」—— 正是这次改动要拆掉的旧语义。
   if (st.path.length > 0) return;
+
+  // 大盘（> 36 格，即超过 6×6）不在主线程硬跑回溯：断网时本地求解可能冻帧好几秒，
+  // 且大盘的参考解本来就只存在服务端。小盘仍保留本地兜底。
+  if (st.runtime.level.required > LOCAL_HINT_MAX_CELLS) {
+    showToast('网络不稳定，请联网后获取提示', 2200);
+    return;
+  }
 
   const hint = findCoverHint(st);
   if (!hint.found || hint.cells.length === 0) {
@@ -2866,11 +2922,20 @@ function onDown(clientX: number, clientY: number) {
     }
   }
 
-  if (hitButton(backHomeBtn, d.x, d.y)) { pressedBtn = 'backHome'; return; }
+  // 引导关没有「跳过」时，「返回」是整宽的那个（见绘制处的说明）
+  const showSkipNow = !tutorialLevel && !challenge && featureOn('skip');
+  if (hitButton(showSkipNow ? backHomeBtn : backHomeBtnFull, d.x, d.y)) { pressedBtn = 'backHome'; return; }
   // 功能开关关掉时**连热区一起去掉**：画都不画了还能点中，
   // 玩家会因为「点了没反应」而以为卡了。
-  if (featureOn('hint') && hitButton(hintBtn, d.x, d.y)) { pressedBtn = 'hint'; return; }
-  if (!challenge && featureOn('skip') && hitButton(skipBtn, d.x, d.y)) { pressedBtn = 'skip'; return; }
+  // 引导关**不给**提示与跳过：
+  //
+  // - 「跳过」在引导关会走 `onWin(-1, ...)` 把负数关号当正式关上报，
+  //   服务端判非法 → 玩家看到「这一笔没能记上」，而引导关根本没成绩可记；
+  //   更重要的是引导就是让玩家亲手走一遍，跳过等于把教学跳过。
+  // - 「提示」要消耗激励视频额度，而引导第 1 关是 3×3 纯空格，
+  //   看一眼就会 —— 为它耗掉一次广告额度是坑人。
+  if (!tutorialLevel && featureOn('hint') && hitButton(hintBtn, d.x, d.y)) { pressedBtn = 'hint'; return; }
+  if (!tutorialLevel && !challenge && featureOn('skip') && hitButton(skipBtn, d.x, d.y)) { pressedBtn = 'skip'; return; }
   session.pointerDown(d.x, d.y);
 }
 
@@ -3648,23 +3713,36 @@ function renderFrame(now: number, dt: number): void {
     // 「返回 / 跳过」是负向/低频动作，压到最下面一行灰底 —— 和金子拉开层级，
     // 也离盘面最远（误触代价最小）。
     if (chrome) {
-      if (featureOn('hint')) drawPlayTip(ctx, hintBtn, pressedBtn === 'hint');
-    } else if (featureOn('hint')) {
+      if (!tutorialLevel && featureOn('hint')) drawPlayTip(ctx, hintBtn, pressedBtn === 'hint');
+    } else if (!tutorialLevel && featureOn('hint')) {
       drawButton(ctx, hintBtn, pressedBtn === 'hint', undefined, chrome);
     }
 
     // 图例：固定七枚（含墨石），逐关不变 —— 它是这个世界的"物种表"，
     // 不是本关的按键索引（见 `drawPlayLegend` 的说明）
-    if (!challenge) {
+    //
+    // ## 引导关例外：只画**这一关用得到**的
+    //
+    // 「物种表」的思路在正式关成立：玩家迟早会遇到全部机制，先把名字和
+    // 记号混个眼熟。但引导第 1 关是 3×3 纯空格，七个图例里六个在这一关
+    // 根本不存在 —— 新玩家第一眼看到"传送门 / 冰面"，会以为要先学会它们，
+    // 而且这直接剧透了后面三关的教学内容。
+    //
+    // 所以引导关只画本关盘面上实际出现的类型（含墨石）。
+    const legendMeta = tutorialLevel ? tutorialLegendOf(session.state) : LEGEND_META;
+    if (!challenge && legendMeta.length > 0) {
       drawPlayLegend(
         ctx,
         // 图例的色块跟主题走：天青是暗石板 + 金线，鸣沙是六枚矿物色片。
         // 不跟着换的话，亮色盘面上那六块近黑的方格会像六张贴纸。
-        LEGEND_META.map(({ kind, label, bg, ink }) => {
+        legendMeta.map(({ kind, label, bg, ink }) => {
           const ov = boardTheme?.legend?.[kind];
           return { kind, label, bg: ov?.bg ?? bg, ink: ov?.ink ?? ink };
         }),
-        1008,
+        // 引导关没有「提示」按钮（省掉 876~980 那一段），
+        // 图例上移填住那块空白 —— 否则盘下方会空出一个大洞，
+        // 看起来像某块内容没加载出来
+        tutorialLevel ? 900 : 1008,
         chrome,
         boardTheme?.legendMarks,
       );
@@ -3673,11 +3751,16 @@ function renderFrame(now: number, dt: number): void {
     // 挑战关不给「跳过」：比的就是谁真能走完，花钱跳过是另一种玩法。
     // 功能开关关掉时同理 —— 不画、也不留热区。
     if (chrome) {
-      if (!challenge && featureOn('skip')) drawPlaySub(ctx, skipBtn, pressedBtn === 'skip', chrome);
-      drawPlaySub(ctx, backHomeBtn, pressedBtn === 'backHome', chrome);
+      // 引导关不给「跳过」（见热区那段的说明）
+      const showSkip = !tutorialLevel && !challenge && featureOn('skip');
+      if (showSkip) drawPlaySub(ctx, skipBtn, pressedBtn === 'skip', chrome);
+      // 没有「跳过」时「返回」居中占满整行 ——
+      // 否则左边空出一大块，看着像另一个按钮没加载出来
+      drawPlaySub(ctx, showSkip ? backHomeBtn : backHomeBtnFull, pressedBtn === 'backHome', chrome);
     } else {
-      if (!challenge && featureOn('skip')) drawButton(ctx, skipBtn, pressedBtn === 'skip', undefined, chrome);
-      drawButton(ctx, backHomeBtn, pressedBtn === 'backHome', undefined, chrome);
+      const showSkip = !tutorialLevel && !challenge && featureOn('skip');
+      if (showSkip) drawButton(ctx, skipBtn, pressedBtn === 'skip', undefined, chrome);
+      drawButton(ctx, showSkip ? backHomeBtn : backHomeBtnFull, pressedBtn === 'backHome', undefined, chrome);
     }
 
     // 挑战模式横幅：放**棋盘下方**那条空带里。
@@ -3782,6 +3865,11 @@ function renderFrame(now: number, dt: number): void {
       resultData.skipped === true,
       isAllCleared,
       resultData.rejected === true,
+      resultMilestoneOf(
+        resultData.prevMaxLevel ?? progress.current.maxLevel,
+        progress.current.maxLevel,
+        Date.now() - (resultData.shownAt ?? 0),
+      ),
     );
   }
 

@@ -26,6 +26,7 @@
  * 冰块可能把一颗星星盖成 ICE —— 而 `shardAllows` 要求星星编号连续，
  * 编号一断就**永远走不下去**。
  */
+import { mechsForLevel } from '../src/core/cover/v3/generate';
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -274,8 +275,8 @@ describe('cover v3 / 回归：滑行 × 单向门（2026-11-16 修复）', () =>
 
 describe('cover v3 / 回归：机制覆盖率', () => {
   it('机制世界内 100% 的关卡至少有一种机制（不能退化成零机制关卡）', () => {
-    // 世界二起才有机制
-    const withMech = LEVELS.filter((l) => l.idx >= 13);
+    // 第 11 关起才有机制（前 10 关是无机制的启蒙段）
+    const withMech = LEVELS.filter((l) => l.idx >= 11);
     const zero = withMech.filter((l) => l.mechKinds === 0);
     expect(
       zero.map((l) => l.idx),
@@ -283,8 +284,8 @@ describe('cover v3 / 回归：机制覆盖率', () => {
     ).toEqual([]);
   });
 
-  it('世界七（冰块世界）的关卡真的有冰块', () => {
-    const w7 = LEVELS.filter((l) => l.idx >= 705);
+  it('冰面章节（按 mechsForLevel 含 ice 的关卡）真的有冰块', () => {
+    const w7 = LEVELS.filter((l) => mechsForLevel(l.idx).includes('ice'));
     expect(w7.length).toBeGreaterThan(0);
     let withIce = 0;
     for (const entry of w7) {
@@ -296,7 +297,7 @@ describe('cover v3 / 回归：机制覆盖率', () => {
         }
       }
     }
-    // 至少 80% 的世界七关卡带冰块（其余可能是注入位置不足，退化但不致命）
+    // 至少 80% 的冰面章节关卡带冰块（其余可能是注入位置不足，退化但不致命）
     expect(withIce / w7.length).toBeGreaterThan(0.8);
   });
 });

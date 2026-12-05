@@ -80,7 +80,7 @@ describe('棋子皮肤 · 归属判定', () => {
 describe('主题 · 广告解锁档', () => {
   it('unlockedThemes 里的主题算拥有', () => {
     // 目录里没有 ad 档主题 —— ad 档只能由后台配置下发，
-    // 所以这里必须先套一次覆盖，否则 mingsha 还是里程碑档（60 关）。
+    // 所以这里必须先套一次覆盖，否则 mingsha 还是里程碑档（100 关）。
     applyThemeUnlocks([{ id: 'mingsha', unlock: 'ad', value: 0 }]);
     const st = state();
     expect(isThemeOwned(st, themeById('mingsha')!)).toBe(false);

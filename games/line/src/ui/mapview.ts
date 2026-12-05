@@ -414,13 +414,13 @@ export interface World {
  * 只剩一团脏灰，分不出「苗圃」和「苔原」。
  */
 export const WORLDS: World[] = [
-  { from: 1, to: 12, name: '苗圃', accent: '#8FE3A8' },
-  { from: 13, to: 32, name: '石溪', accent: '#7FC8F0' },
-  { from: 33, to: 64, name: '苔原', accent: '#7FE0C4' },
-  { from: 65, to: 152, name: '熔炉', accent: '#F0906A' },
-  { from: 153, to: 404, name: '深井', accent: '#8C9BE8' },
-  { from: 405, to: 704, name: '云阶', accent: '#E8D9B8' },
-  { from: 705, to: 1000, name: '星穹', accent: '#F2C86A' },
+  { from: 1, to: 10, name: '苗圃', accent: '#8FE3A8' },
+  { from: 11, to: 24, name: '石溪', accent: '#7FC8F0' },
+  { from: 25, to: 40, name: '苔原', accent: '#7FE0C4' },
+  { from: 41, to: 58, name: '熔炉', accent: '#F0906A' },
+  { from: 59, to: 100, name: '深井', accent: '#8C9BE8' },
+  { from: 101, to: 400, name: '云阶', accent: '#E8D9B8' },
+  { from: 401, to: 1000, name: '星穹', accent: '#F2C86A' },
 ];
 
 /** 世界末关（插旗的关号）。 */

@@ -19,6 +19,7 @@
 import {
   generateCandidate,
   targetDiff,
+  mechsForLevel,
   worldOf,
   WORLDS,
   type Candidate,
@@ -103,33 +104,91 @@ export function buildPool(
    * 加上编排阶段「唯一性优先」的分层回退 ——
    * 实测 1000 关仍然能做到 100% 棋盘唯一。
    */
-  while (pool.length < target && attempts < opts.maxAttempts) {
-    attempts++;
-    // 种子设计：把「世界」与「尝试序号」混合成一个充分打散的 32 位种子。
-    const mix = (globalSeed ^ (attempts * 2654435761)) >>> 0;
-    // 关号在世界范围内轮转，让同一世界内不同难度的候选都能产出。
-    //
-    // **attempt 参与种子** —— 同一个 idx 被尝试多次时，必须产出**不同的盘面**，
-    // 否则池子里全是重复棋盘（实测 300 关里有 25 个重复盘面）。
-    const idx = wp.from + (attempts % Math.max(1, wp.to - wp.from + 1));
-    const cand = generateCandidate(idx, mix, attempts);
-    stats.generated++;
-    if (!cand) continue;
+  // **按子章节均衡建池**：一个世界里可能有多个机制章节（见 `mechsForLevel`），
+  // 共用一个池子时前面的章节会把「对口机制 + 高难度」的候选先吃光。
+  // 所以每个章节单独凑够自己的 2.2~3 倍样本。
+  const end = wp.from + need - 1;
+  for (const ch of chaptersOf(wp.from, end)) {
+    const chNeed = ch.to - ch.from + 1;
+    const chTarget = Math.min(Math.ceil(chNeed * Math.max(2.2, opts.oversample + 1)), chNeed * 3);
+    const chMaxAttempts = Math.max(opts.maxAttempts, chTarget * 12);
+    let chAttempts = 0;
+    let chCount = 0;
+    while (chCount < chTarget && chAttempts < chMaxAttempts) {
+      attempts++;
+      chAttempts++;
+      // 种子：把「世界」与「尝试序号」混合成一个充分打散的 32 位种子。
+      // **attempt 参与种子** —— 同一个 idx 被尝试多次时，必须产出**不同的盘面**。
+      const mix = (globalSeed ^ (attempts * 2654435761)) >>> 0;
+      const idx = ch.from + (chAttempts % chNeed);
+      const cand = generateCandidate(idx, mix, attempts);
+      stats.generated++;
+      if (!cand) continue;
 
-    if (opts.usedFingerprints.has(cand.fingerprint)) {
-      stats.duplicates++;
-      cand.fingerprintRepeat = stats.duplicates;
-    } else {
-      opts.usedFingerprints.add(cand.fingerprint);
+      if (opts.usedFingerprints.has(cand.fingerprint)) {
+        stats.duplicates++;
+        cand.fingerprintRepeat = stats.duplicates;
+      } else {
+        opts.usedFingerprints.add(cand.fingerprint);
+      }
+      pool.push(cand);
+      chCount++;
+      stats.accepted++;
     }
-    pool.push(cand);
-    stats.accepted++;
   }
-  return pool;
+  void target;  return pool;
 }
 
-/** 形状指纹的汉明距离（越大越不像）。 */
-function fingerprintDistance(a: string, b: string): number {
+/** 世界内按机制连续段切出的子章节。 */
+export interface Chapter {
+  from: number;
+  to: number;
+  mechKey: string;
+}
+
+/** 把 `[from, to]` 按 `mechsForLevel` 的连续相同机制切成子章节。 */
+export function chaptersOf(from: number, to: number): Chapter[] {
+  const out: Chapter[] = [];
+  for (let idx = from; idx <= to; idx++) {
+    const key = mechsForLevel(idx).join(',');
+    const last = out[out.length - 1];
+    if (last && last.mechKey === key) last.to = idx;
+    else out.push({ from: idx, to: idx, mechKey: key });
+  }
+  return out;
+}
+
+/**
+ * 难度「锯齿波浪」偏移（10 关一个周期）：
+ * 每 10 关的第 1~3 关 -5（喘息）、第 4~8 关 0（标准）、第 9~10 关 +5（小考）；前 10 关不起伏。
+ */
+export function waveOffsetOf(idx: number): number {
+  if (idx <= 10) return 0;
+  const r = (idx - 1) % 10;
+  if (r <= 2) return -5;
+  if (r >= 8) return 5;
+  return 0;
+}
+
+/** 新手关 / 新机制首现的头 3 关：必须好过（软保护，绝不做硬过滤以免缺关）。 */
+export function isOnboardingLevel(idx: number): boolean {
+  if (idx <= 20) return true;
+  for (const start of [11, 25, 41, 59, 79]) {
+    if (idx >= start && idx < start + 3) return true;
+  }
+  return false;
+}
+
+/** 新手 / 首现关的软惩罚：解数太少、回溯太深的盘不优先（非硬门槛）。 */
+function onboardingPenaltyOf(c: Candidate, onboarding: boolean): number {
+  if (!onboarding) return 0;
+  let p = 0;
+  if (c.metrics.solutionCount < 2) p += 10;
+  if ((c.metrics.searchNodes ?? 0) > 300) p += 8;
+  return p;
+}
+
+/** 形状指纹的汉明距离（越大越不像）。 */function fingerprintDistance(a: string, b: string): number {
   const len = Math.min(a.length, b.length);
   let d = 0;
   for (let i = 0; i < len; i++) if (a[i] !== b[i]) d++;
@@ -234,14 +293,6 @@ export function orchestrate(
 const BAND = 6;
 
 /**
- * **可容忍的难度回落**（分）。
- *
- * 宁可难度掉 2 分，也不要出现重复棋盘 —— 重复是玩家看得见的问题，
- * 2 分回落玩家察觉不到。
- */
-const DROP_TOLERANCE = 2;
-
-/**
  * **难度目标的校准**。
  *
  * ## 为什么不能只用静态的 `targetDiff(idx)`
@@ -291,23 +342,37 @@ export function calibrateTargets(
    * 目标曲线必须单调不降，所以这里把当前世界的下限
    * **抬到上一世界的目标上限**。
    */
-  let prevHi = -Infinity;
+  // **世界级连续斜坡 + 子章节可达区间钳位**：
+  // 世界内的目标是一条从 worldLo 到 worldHi 的连续斜坡（章边界零重置）；
+  // 某个子章节的候选够不到斜坡时，只把目标钳到它自己能达到的区间，不会重置也不会饥饿。
+  let prevWorldHi = -Infinity;
   for (const wp of worldsUpTo(count)) {
     const pool = pools.get(wp.from) ?? [];
     if (pool.length === 0) continue;
-    const ds = pool.map((c) => c.diff).sort((a, b) => a - b);
-    const q = (p: number): number => ds[Math.min(ds.length - 1, Math.max(0, Math.round((ds.length - 1) * p)))];
-    // p10 ~ p90 —— 掐掉两端极端值，保证有足够候选落在带内。
-    const lo = Math.max(q(0.1), prevHi);
-    const hi = Math.max(q(0.9), lo);
-    prevHi = hi;
-    const need = Math.min(wp.to, count) - wp.from + 1;
-    for (let slot = 0; slot < need; slot++) {
-      const t = need <= 1 ? 0 : slot / (need - 1);
-      out.set(wp.from + slot, Math.round(lo + (hi - lo) * t));
+    const worldEnd = Math.min(wp.to, count);
+    const quant = (ds: number[], p: number): number =>
+      ds[Math.min(ds.length - 1, Math.max(0, Math.round((ds.length - 1) * p)))];
+    const wds = pool.map((c) => c.diff).sort((a, b) => a - b);
+    const worldLo = Math.max(quant(wds, 0.1), prevWorldHi - 3);
+    const worldHi = Math.max(quant(wds, 0.85), worldLo + 2);
+    prevWorldHi = worldHi;
+    const span = worldEnd - wp.from;
+    for (const ch of chaptersOf(wp.from, worldEnd)) {
+      const own = pool.filter((c) => mechsForLevel(c.idx).join(',') === ch.mechKey);
+      let chMin = worldLo;
+      let chMax = worldHi;
+      if (own.length > 0) {
+        const ods = own.map((c) => c.diff).sort((a, b) => a - b);
+        chMin = quant(ods, 0.05);
+        chMax = quant(ods, 0.9);
+      }
+      for (let idx = ch.from; idx <= ch.to; idx++) {
+        const t = span <= 0 ? 0 : (idx - wp.from) / span;
+        const raw = worldLo + (worldHi - worldLo) * t;
+        out.set(idx, Math.round(Math.max(chMin, Math.min(chMax, raw))));
+      }
     }
-  }
-  return out;
+  }  return out;
 }
 
 /**
@@ -442,8 +507,6 @@ export function orchestrateGlobal(
   /** 每个世界池按难度排序（避免每次 slot 都重排）。 */
   const sortedByWorld = new Map<number, Candidate[]>();
 
-  let lastDiff = -Infinity;
-
   for (const wp of worldsUpTo(count)) {
     const pool = pools.get(wp.from) ?? [];
     sortedByWorld.set(wp.from, pool.slice().sort((a, b) => a.diff - b.diff || a.seed - b.seed));
@@ -454,7 +517,11 @@ export function orchestrateGlobal(
     const wp = worldOf(idx);
     const pool = sortedByWorld.get(wp.from) ?? [];
     const taken = takenByWorld.get(wp.from) ?? new Set<Candidate>();
-    const target = targets?.get(idx) ?? targetDiff(idx);
+    // 锯齿波浪：10 关一周期（x1~x3 喘息 -5 / x4~x8 标准 / x9~x0 小考 +5）。
+    const baseTarget = targets?.get(idx) ?? targetDiff(idx);
+    const target = Math.max(0, Math.min(100, baseTarget + waveOffsetOf(idx)));
+    const onboarding = isOnboardingLevel(idx);
+    const wantMechKey = mechsForLevel(idx).join(',');
 
     let best: Candidate | null = null;
     let bestScore = Infinity;
@@ -467,31 +534,18 @@ export function orchestrateGlobal(
      * @param maxErr    难度偏离目标的上限；`null` = 不限
      * @param preferHigh 是否偏好高难度（放弃单调约束时用 —— 尽量少掉分）
      */
-    const pick = (
-      minDiff: number,
-      needUnique: boolean,
-      maxErr: number | null,
-      preferHigh = false,
-    ): void => {
+    const pick = (needUnique: boolean, maxErr: number | null, matchMech = true): void => {
       for (const c of pool) {
         if (taken.has(c)) continue;
-        if (c.diff < minDiff) continue;
+        // 机制章节不串章：59~78 纯传送门、79~100 纯冰面、各双 / 三机制章节各用各的组合
+        if (matchMech && mechsForLevel(c.idx).join(',') !== wantMechKey) continue;
         if (needUnique && usedFp.has(c.fingerprint)) continue;
         const diffErr = Math.abs(c.diff - target);
-        // **难度带宽**：偏离目标超过这个幅度的候选一律不考虑。
-        //
-        // 这是「难度曲线不被形状多样性带偏」的护栏。
-        // 形状多样性的奖励最多 24 分（`diversityBonus`），
-        // 而难度偏差可以轻松到 24 分 —— 不加护栏的话，
-        // 一个为了「形状更别致」而偏离目标 20 分的候选会赢，
-        // 于是本该落在 60 的关卡落到 74，
-        // **把后面所有关卡的单调性预算一次性烧光**（实测最大回落 24 分）。
+        // **难度带宽**：偏离目标超过这个幅度的候选一律不考虑（形状多样性不能把难度带偏）。
         if (maxErr !== null && diffErr > maxErr) continue;
         const shapeBonus = diversityBonus(c.fingerprint, out);
         const solBonus = c.metrics.solutionCount > 0 ? (9 - c.metrics.solutionCount) * 0.25 : 0;
-        const score = preferHigh
-          ? -c.diff - shapeBonus * 0.1
-          : diffErr - shapeBonus * 0.5 - solBonus;
+        const score = diffErr - shapeBonus * 0.25 - solBonus + onboardingPenaltyOf(c, onboarding);
         if (score < bestScore) {
           bestScore = score;
           best = c;
@@ -499,37 +553,11 @@ export function orchestrateGlobal(
       }
     };
 
-    /**
-     * **分层回退顺序**（从严到宽）。
-     *
-     * 关键取舍：**棋盘唯一性 > 难度单调性**。
-     *
-     * 实测（1000 关）：只要先满足「单调」再退让「唯一」，
-     * 就会出现 1 个重复盘面 —— 因为某个槽位已经没有「难度 >= 上一关
-     * 且指纹唯一」的候选了，退让到单调优先就挑了个重复盘。
-     *
-     * 现在的顺序（每一级都**优先保证指纹唯一**）：
-     *   ① 唯一 + 单调 + 带宽
-     *   ② 唯一 + 单调（放宽带宽）
-     *   ③ 唯一 + 容忍 2 分回落 + 带宽
-     *   ④ 唯一 + 容忍 2 分回落（放宽带宽）
-     *   ⑤ 唯一 + 任意难度（**尽量选难度最高的**，把回落压到最小）
-     *   ⑥ 任意（最后兜底）
-     *
-     * 换句话说：**宁可难度掉 2 分，也不要出现重复棋盘** ——
-     * 重复棋盘是玩家能直接看出来的质量问题，
-     * 2 分的难度回落玩家根本察觉不到。
-     *
-     * 第 ⑤ 级用 `preferHigh` 而不是「离目标最近」——
-     * 「离目标最近」可能选到难度远低于上一关的候选（回落 20 分），
-     * 而「选最高的」把回落压到最小（实测从 9 分降到 2 分）。
-     */
-    pick(lastDiff, true, BAND);
-    if (!best) pick(lastDiff, true, null);
-    if (!best) pick(lastDiff - DROP_TOLERANCE, true, BAND);
-    if (!best) pick(lastDiff - DROP_TOLERANCE, true, null);
-    if (!best) pick(-Infinity, true, null, true);
-    if (!best) {
+    // 分层回退（从严到宽，始终按「离目标最近」挑）：
+    // ① 唯一 + 带宽内 + 对口机制 ② 唯一 + 对口机制 ③ 唯一（放宽机制）④ 任意（最后兜底）
+    pick(true, BAND, true);
+    if (!best) pick(true, null, true);
+    if (!best) pick(true, null, false);    if (!best) {
       for (const c of pool) {
         if (!taken.has(c)) {
           best = c;
@@ -541,7 +569,6 @@ export function orchestrateGlobal(
 
     taken.add(best);
     usedFp.add(best.fingerprint);
-    lastDiff = best.diff;
     best.idx = idx;
     out.push(best);
   }

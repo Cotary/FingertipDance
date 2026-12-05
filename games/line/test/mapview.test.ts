@@ -174,8 +174,8 @@ describe('关卡地图', () => {
 
   it('关号能映射到所属世界', () => {
     expect(worldOf(1)).toBe(0);
-    expect(worldOf(12)).toBe(0);
-    expect(worldOf(13)).toBe(1);
+    expect(worldOf(10)).toBe(0);
+    expect(worldOf(11)).toBe(1);
     expect(worldOf(900)).toBe(6);
   });
 

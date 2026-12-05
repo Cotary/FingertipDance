@@ -29,6 +29,7 @@ import { roundRect } from '../render/board';
 import { fillGrain } from '../render/grain';
 import { trackedText, trackedTextRight, trackedWidth, type Button } from './hud';
 import { drawProfilePrompt } from './profilePrompt';
+import { DANQING_UNLOCK_LEVEL } from '../game/resultMilestone';
 
 export interface HomePageState {
   /**
@@ -135,6 +136,9 @@ const C = {
   goldFaint: 'rgba(212,175,106,0.30)',
   ink: '#2A2114',
 } as const;
+
+/** 鸣沙·丹青的默认解锁关号（单一来源见 `game/resultMilestone.ts`）。 */
+export { DANQING_UNLOCK_LEVEL };
 
 /** 三位补零：铜牌编号的刻法。 */
 function pad3(n: number): string {
@@ -324,6 +328,8 @@ function drawMilestone(ctx: CanvasRenderingContext2D, st: HomePageState): void {
   const my = M.world;
   const next = Math.floor(st.currentLevel / 100) * 100 + 100;
   const left = Math.max(1, next - st.currentLevel);
+  // 第 100 关前：卡片的目标是「解锁鸣沙·丹青」，让玩家第一眼就知道在攒什么。
+  const danqing = st.maxLevel < DANQING_UNLOCK_LEVEL;
 
   roundRect(ctx, M.pad, my, M.cardW, M.worldH, 36);
   const mg = ctx.createLinearGradient(M.pad, my, M.pad + M.cardW * 0.5, my + M.worldH * 0.87);
@@ -345,9 +351,15 @@ function drawMilestone(ctx: CanvasRenderingContext2D, st: HomePageState): void {
   const ex = M.pad + 42 + 52;
   const ey = my + 110;
   const eg = ctx.createRadialGradient(ex - 18, ey - 20, 4, ex, ey, 54);
-  eg.addColorStop(0, C.jadeBar);
-  eg.addColorStop(0.58, '#6E9E82');
-  eg.addColorStop(1, '#2D5245');
+  if (danqing) {
+    eg.addColorStop(0, '#E8B98A');
+    eg.addColorStop(0.58, '#C4754B');
+    eg.addColorStop(1, '#6B3620');
+  } else {
+    eg.addColorStop(0, C.jadeBar);
+    eg.addColorStop(0.58, '#6E9E82');
+    eg.addColorStop(1, '#2D5245');
+  }
   ctx.beginPath();
   ctx.arc(ex, ey, 52, 0, Math.PI * 2);
   ctx.fillStyle = eg;
@@ -355,14 +367,17 @@ function drawMilestone(ctx: CanvasRenderingContext2D, st: HomePageState): void {
   ctx.strokeStyle = 'rgba(255,255,255,0.22)';
   ctx.lineWidth = 1.5;
   ctx.stroke();
-  trackedText(ctx, '∞', ex - trackedWidth(ctx, '∞', 38, 0, 900) / 2, ey + 14, 38, '#1D332A', 0, 900);
+  const badge = danqing ? '丹' : '∞';
+  trackedText(ctx, badge, ex - trackedWidth(ctx, badge, 38, 0, 900) / 2, ey + 14, 38, danqing ? '#2E1608' : '#1D332A', 0, 900);
 
   // 文案块（徽章右缘 ex+52，文字从 ex+84 起）
   const tx = ex + 84;
   const tw = M.pad + M.cardW - 40 - tx;
-  trackedText(ctx, '无 尽 征 途', tx, my + 67, 30, C.jade, 7.8, 600);
+  trackedText(ctx, danqing ? '鸣 沙 · 丹 青' : '无 尽 征 途', tx, my + 67, 30, C.jade, 7.8, 600);
   // 副题按「·」分段折行：绝不把「距里程碑 100」从中间断开（那是读数，不是句子）
-  const segs = ['第 1 关起', '机制渐次登场', `距里程碑 ${pad3(next)}`, `还差 ${left} 关`];
+  const segs = danqing
+    ? [`第 ${DANQING_UNLOCK_LEVEL} 关解锁`, `已通 ${st.maxLevel} / ${DANQING_UNLOCK_LEVEL} 关`, `还差 ${Math.max(1, DANQING_UNLOCK_LEVEL - st.maxLevel)} 关`]
+    : ['第 1 关起', '机制渐次登场', `距里程碑 ${pad3(next)}`, `还差 ${left} 关`];
   const lines: string[] = [];
   for (const seg of segs) {
     const last = lines.length - 1;
@@ -381,11 +396,18 @@ function drawMilestone(ctx: CanvasRenderingContext2D, st: HomePageState): void {
   roundRect(ctx, bx, by, bw, 10, 5);
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   ctx.fill();
-  const ratio = st.currentLevel % 100 === 0 ? 1 : (st.currentLevel % 100) / 100;
+  const ratio = danqing
+    ? Math.min(1, Math.max(0, st.maxLevel / DANQING_UNLOCK_LEVEL))
+    : st.currentLevel % 100 === 0 ? 1 : (st.currentLevel % 100) / 100;
   roundRect(ctx, bx, by, Math.max(10, bw * ratio), 10, 5);
   const fg = ctx.createLinearGradient(bx, by, bx + bw, by);
-  fg.addColorStop(0, '#6E9180');
-  fg.addColorStop(1, C.jadeBar);
+  if (danqing) {
+    fg.addColorStop(0, '#B85A3A');
+    fg.addColorStop(1, '#E8A86B');
+  } else {
+    fg.addColorStop(0, '#6E9180');
+    fg.addColorStop(1, C.jadeBar);
+  }
   ctx.fillStyle = fg;
   ctx.fill();
 }
