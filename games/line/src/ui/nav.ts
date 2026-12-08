@@ -97,23 +97,23 @@ export function drawNav(
   navHitAreas().forEach((h, i) => {
     const cx = h.x + h.w / 2;
     const on = h.tab === active;
-    const color = on ? '#F2DCA8' : '#7A7468';
+    const color = on ? '#F2DCA8' : '#9DA59D';
 
-    // 未选中项压到 88%：五个栏位都亮着就没有「当前在哪」了
+    // 未选中项略收一点亮度，既突出当前页签，又保持五个图标与名称清晰易读
     ctx.save();
-    if (!on) ctx.globalAlpha = 0.88;
-    drawNavIcon(ctx, h.tab, cx, NAV_TOP + 41, color, on, now + i * 140);
+    if (!on) ctx.globalAlpha = 0.94;
+    drawNavIcon(ctx, h.tab, cx, NAV_TOP + 40, color, on, now + i * 140);
     ctx.restore();
 
     const label = NAV_LABELS[h.tab];
     trackedText(
       ctx,
       label,
-      cx - trackedWidth(ctx, label, 19, 3.8, on ? 600 : 500) / 2,
-      NAV_TOP + 97,
-      19,
+      cx - trackedWidth(ctx, label, 21, 3.6, on ? 600 : 500) / 2,
+      NAV_TOP + 98,
+      21,
       color,
-      3.8,
+      3.6,
       on ? 600 : 500,
     );
   });

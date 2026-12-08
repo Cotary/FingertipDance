@@ -35,7 +35,7 @@ const P = {
  * 236 时提示行与第二行说明只差 38，读起来像挤在一起；
  * 252 给到 54，才是一段呼吸。
  */
-const CARD = { w: 640, h: 236, r: 28 };
+const CARD = { w: 640, h: 248, r: 28 };
 
 /**
  * 卡片的纵向位置。
@@ -88,20 +88,20 @@ export function drawMechCard(
   // 写一句话而不是图标：玩家看到"新机制"三个字就知道**后面会有更多**，
   // 而不是以为这是个一次性教程。
   const tag = '新 机 制';
-  const tw = trackedWidth(ctx, tag, 14, 2, 500);
-  trackedText(ctx, tag, x + CARD.w - tw - 40, y + 70, 14, P.gold, 2, 500);
+  const tw = trackedWidth(ctx, tag, 18, 2, 600);
+  trackedText(ctx, tag, x + CARD.w - tw - 40, y + 72, 18, P.gold, 2, 600);
 
   // ── 两行说明 ──
   card.lines.forEach((line, i) => {
-    trackedText(ctx, line, x + 40, y + 128 + i * 38, 20, P.inkSoft, 0.8, 400);
+    trackedText(ctx, line, x + 40, y + 130 + i * 40, 22, P.inkSoft, 0.8, 500);
   });
 
   // ── 底部提示：可以不等它 ──
   //
   // 明确说出"可以直接开始"，否则玩家会不确定要不要点一下。
   const hint = '直接开始拖线也可以';
-  const hw = trackedWidth(ctx, hint, 15, 1, 400);
-  trackedText(ctx, hint, x + (CARD.w - hw) / 2, y + CARD.h - 30, 15, 'rgba(122,116,104,0.95)', 1, 400);
+  const hw = trackedWidth(ctx, hint, 18, 1.2, 500);
+  trackedText(ctx, hint, x + (CARD.w - hw) / 2, y + CARD.h - 28, 18, 'rgba(157,165,157,0.95)', 1.2, 500);
 
   ctx.restore();
 

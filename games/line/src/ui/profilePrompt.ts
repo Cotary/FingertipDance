@@ -31,10 +31,10 @@ import { trackedText, trackedWidth, type Button } from './hud';
 
 const P = {
   ink: '#E4EDE6',
-  muted: 'rgba(122,116,104,0.92)',
-  gold: '#D4AF6A',
+  muted: 'rgba(176,184,176,0.95)',
+  gold: '#E2BE78',
   bg: 'rgba(212,175,106,0.10)',
-  border: 'rgba(212,175,106,0.26)',
+  border: 'rgba(212,175,106,0.28)',
 } as const;
 
 /** 提示条宽高（y 由调用方按分享条位置反推）。 */
@@ -59,12 +59,12 @@ export function drawProfilePrompt(ctx: CanvasRenderingContext2D, top: number): B
   ctx.stroke();
 
   const text = '设个头像昵称，好友才知道是谁在挑战';
-  trackedText(ctx, text, x + 26, y + 50, 19, P.muted, 1, 400);
+  trackedText(ctx, text, x + 26, y + 51, 21, P.muted, 1, 500);
 
   const action = '去设置';
-  const aw = trackedWidth(ctx, action, 19, 2, 600);
+  const aw = trackedWidth(ctx, action, 21, 2, 600);
   const ax = x + w - aw - 26;
-  trackedText(ctx, action, ax, y + 50, 19, P.gold, 2, 600);
+  trackedText(ctx, action, ax, y + 51, 21, P.gold, 2, 600);
 
   // 只在"去设置"那几个字上响应，整条不点也能划走（不拦手势）
   return [{

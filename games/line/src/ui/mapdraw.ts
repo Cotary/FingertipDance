@@ -714,8 +714,8 @@ function drawHeader(ctx: CanvasRenderingContext2D, st: MapViewState, first: numb
     label(
       ctx,
       '只能选已通关的关卡',
-      SCENE.x + SCENE.w - 4, 62, 20, p.gold,
-      { align: 'right', weight: 600, tracking: 4.4 },
+      SCENE.x + SCENE.w - 4, 62, 22, p.gold,
+      { align: 'right', weight: 600, tracking: 3.6 },
     );
     return;
   }
@@ -724,8 +724,8 @@ function drawHeader(ctx: CanvasRenderingContext2D, st: MapViewState, first: numb
   label(
     ctx,
     `第 ${String(head).padStart(3, '0')} 关 · 星 ${totalStars} · 无尽`,
-    SCENE.x + SCENE.w - 4, 62, 20, p.inkSoft,
-    { align: 'right', weight: 500, tracking: 4.4 },
+    SCENE.x + SCENE.w - 4, 62, 22, p.inkSoft,
+    { align: 'right', weight: 500, tracking: 3.6 },
   );
 }
 
@@ -751,11 +751,11 @@ function drawLegend(ctx: CanvasRenderingContext2D, p: MapPalette): void {
   const inner = SCENE.w - 56;
   const minGap = 24;
 
-  let size = 17;
-  let track = 2.04;
+  let size = 19;
+  let track = 1.8;
   let widths: number[] = [];
-  for (; size >= 13; size--) {
-    track = size * 0.12;
+  for (; size >= 14; size--) {
+    track = size * 0.1;
     widths = items.map(([k, v]) => trackedWidth(ctx, k, size, track, 600) + 8 + trackedWidth(ctx, v, size, track, 500));
     if (widths.reduce((a, b) => a + b, 0) + minGap * (items.length - 1) <= inner) break;
   }
@@ -871,7 +871,7 @@ function drawRail(ctx: CanvasRenderingContext2D, st: MapViewState, p: MapPalette
     const by = clamp(g.thumbTop + g.thumbH / 2 - ch / 2, ROUTE_TOP + 8, VIEW_BOTTOM - ch - 8);
     glass(ctx, bx, by, cw, ch, 18, p);
     label(ctx, `第 ${lv} 关`, bx + cw / 2, by + 24, 26, p.ink, { weight: 700 });
-    label(ctx, '无尽 · 1 → ∞', bx + cw / 2, by + 48, 16, alpha(p.gold, 0.75), { weight: 500, tracking: 3 });
+    label(ctx, '无尽 · 1 → ∞', bx + cw / 2, by + 48, 18, alpha(p.gold, 0.85), { weight: 500, tracking: 2.5 });
   }
 }
 

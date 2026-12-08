@@ -174,8 +174,8 @@ const P = {
   inkHi: '#FFF3D6',
   gold: '#D4AF6A',
   goldHi: '#F2DCA8',
-  muted: '#7F7A6E',
-  jade: '#6E9180',
+  muted: '#9DA59D',
+  jade: '#88AE9B',
   cardFill: 'rgba(22,36,30,0.86)',
   cardLine: 'rgba(147,179,162,0.14)',
   featTop: '#1C2E24',
@@ -279,7 +279,7 @@ function drawHead(ctx: CanvasRenderingContext2D, st: SkinsPageState, tab: SkinsT
   const label = tab === 'themes'
     ? `${unlockedThemeCount(st)} / ${shelfCount()} 已解锁`
     : `${ownedSkinCount(st)} / ${SKINS.length} 已解锁`;
-  trackedTextRight(ctx, label, DESIGN_W - PAD - 8, HEAD_BASE - 6, 20, P.muted, 4.4, 500);
+  trackedTextRight(ctx, label, DESIGN_W - PAD - 8, HEAD_BASE - 5, 22, P.muted, 3.8, 500);
 }
 
 /**
@@ -378,15 +378,15 @@ function drawFeatured(ctx: CanvasRenderingContext2D, st: SkinsPageState): Button
 
   // 名字（衬线 38 / 字距 9.12，设计 h4 19px + .24em）
   trackedText(ctx, name, x + 46, y + 72, 38, P.inkHi, 9.12, 700);
-  trackedText(ctx, `${state} · ${detail}`, x + 46, y + 125, 20, P.muted, 2.4, 500);
+  trackedText(ctx, `${state} · ${detail}`, x + 46, y + 126, 22, P.muted, 2.2, 500);
   trackedText(
     ctx,
     '六通道全套：棋盘 / 机制 / 路径 / 音效 / 动效 / 触感',
     x + 46,
-    y + 163,
-    20,
+    y + 165,
+    22,
     P.muted,
-    2.4,
+    2.0,
     500,
   );
 
@@ -660,11 +660,11 @@ function drawCard(
   const un = themeUnlockLabel(t);
 
   const innerW = r.w - CARD.padX * 2;
-  trackedText(ctx, fitText(ctx, nm, innerW, 23, 5.06, opt.selected ? 700 : 600), left, r.y + 166, 23, P.ink, 5.06, opt.selected ? 700 : 600);
+  trackedText(ctx, fitText(ctx, nm, innerW, 24, 4.6, opt.selected ? 700 : 600), left, r.y + 165, 24, P.ink, 4.6, opt.selected ? 700 : 600);
   // 卖点会超宽（「厚玻璃叠在一起，一道斜光带横穿」260 装不下）——
   // 截断而不是缩字号：同一列里出现两种字号，读起来像错版。
-  trackedText(ctx, fitText(ctx, ax, innerW, 16, 2.88, 500), left, r.y + 199, 16, P.jade, 2.88, 500);
-  trackedText(ctx, un, left, r.y + 230, 17, opt.owned ? P.muted : P.gold, 2.72, 600);
+  trackedText(ctx, fitText(ctx, ax, innerW, 19, 1.8, 500), left, r.y + 199, 19, P.jade, 1.8, 500);
+  trackedText(ctx, un, left, r.y + 232, 19, opt.owned ? P.muted : P.gold, 2.2, 600);
 
   // 未解锁**不压暗**（设计稿也没压）：
   // 把预览盖一层灰，等于告诉玩家「这张卡坏了」；这里要的是「这张盘面长这样，
@@ -943,12 +943,12 @@ function drawSkinCard(
   trackedText(ctx, fitText(ctx, skin.name, innerW, 22, 4.4, 600), left, r.y + 140, 22, P.ink, 4.4, 600);
 
   if (equipped) {
-    trackedText(ctx, '使用中', left, r.y + 176, 18, P.goldHi, 2.88, 600);
+    trackedText(ctx, '使用中', left, r.y + 177, 20, P.goldHi, 2.4, 600);
     return;
   }
 
   if (owned) {
-    trackedText(ctx, '点击使用', left, r.y + 176, 18, P.muted, 2.88, 500);
+    trackedText(ctx, '点击使用', left, r.y + 177, 20, P.muted, 2.4, 500);
     // 整张卡都是热区：皮肤卡的预览占了大半，只有名字能点会很难按
     buttons.push({
       x: r.x, y: r.y, w: r.w, h: r.h,
@@ -971,7 +971,7 @@ function drawSkinCard(
   trackedText(
     ctx,
     skin.unlockType === 'milestone' ? `第 ${skin.unlockValue} 关解锁` : '未解锁',
-    left, r.y + 176, 18, P.gold, 2.88, 600,
+    left, r.y + 177, 20, P.gold, 2.2, 600,
   );
 }
 

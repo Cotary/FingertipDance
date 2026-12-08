@@ -133,10 +133,10 @@ export function drawPlayFootnote(
   undos: number,
   chrome?: ThemeChrome,
 ): void {
-  const size = 19;
-  const track = 5;
+  const size = 21;
+  const track = 4.2;
   const dim = chrome?.inkDim ?? chrome?.inkSoft ?? CLAY_UI.inkSoft;
-  const num = chrome ? (chrome.inkStrong ?? 'rgba(184,207,192,0.92)') : CLAY_UI.ink;
+  const num = chrome ? (chrome.inkStrong ?? 'rgba(212,230,218,0.96)') : CLAY_UI.ink;
   const head = '本关重来 ';
   const mid = String(undos);
   const tail = ' 次 · 零重来 = ★★★';
@@ -144,18 +144,18 @@ export function drawPlayFootnote(
   // 必须用带 save/font/restore 的 trackedWidth 提前算好三段宽度；
   // 此前在 ctx.restore() 之后再调用依赖 ctx.font 的闭包 w(head)，导致用默认 10px 字体测宽，
   // 让中间数字与「来」字重叠（实测渲染成「本关重0来次」）。
-  const wHead = trackedWidth(ctx, head, size, track, 300, SANS_FONT);
-  const wMid = trackedWidth(ctx, mid, size, track, 300, SANS_FONT);
-  const wTail = trackedWidth(ctx, tail, size, track, 300, SANS_FONT);
+  const wHead = trackedWidth(ctx, head, size, track, 500, SANS_FONT);
+  const wMid = trackedWidth(ctx, mid, size, track, 600, SANS_FONT);
+  const wTail = trackedWidth(ctx, tail, size, track, 500, SANS_FONT);
   const total = wHead + wMid + wTail + track * 2;
 
   let x = DESIGN_W / 2 - total / 2;
-  const base = 1140;
-  sansTextLeft(ctx, head, x, base, size, dim, track, 300);
+  const base = 1142;
+  sansTextLeft(ctx, head, x, base, size, dim, track, 500);
   x += wHead + track;
-  sansTextLeft(ctx, mid, x, base, size, num, track, 300);
+  sansTextLeft(ctx, mid, x, base, size, num, track, 600);
   x += wMid + track;
-  sansTextLeft(ctx, tail, x, base, size, dim, track, 300);
+  sansTextLeft(ctx, tail, x, base, size, dim, track, 500);
 }
 
 // ────────────────────────── 通关：棋盘上落印 ──────────────────────────
@@ -517,7 +517,7 @@ export function drawPlayLegend(
   marks?: Partial<Record<LegendItem['kind'], (c: CanvasRenderingContext2D, cx: number, cy: number, sw: number, ink: string) => void>>,
 ): void {
   // 名称色跟主题走：设计稿是 `--i500`（#7A7468），亮色主题上这行会读不见
-  const label = chrome?.inkDim ?? (chrome ? chrome.inkSoft : '#7A7468');
+  const label = chrome?.inkDim ?? (chrome ? chrome.inkSoft : '#9CA49C');
   const n = items.length;
   if (n === 0) return;
   const left = 44;
@@ -539,8 +539,8 @@ export function drawPlayLegend(
     if (mark) mark(ctx, x + sw / 2, top + sw / 2, sw, it.ink);
     else drawLegendMark(ctx, it.kind, x + sw / 2, top + sw / 2, sw, it.ink);
 
-    // 名称：无衬线 8.5 CSS / 字距 .12em / --i500（和底注同一档）
-    sansText(ctx, it.label, x + sw / 2, top + sw + 28, 17, label, 2.04, 300);
+    // 名称：无衬线 19px / 500 字重，保证暗底小字笔画清晰不发虚
+    sansText(ctx, it.label, x + sw / 2, top + sw + 29, 19, label, 1.4, 500);
   });
 }
 
@@ -590,7 +590,7 @@ export function drawHud(
     // 「剩 34 · 下一个 ★2」：11 CSS / 300 / 字距 .22em / --i500，**整行同色**。
     // 设计稿里 ★2 并没有单独提金 —— 提了金，这行就从"注"升成了"读数"
     const star = coverProgress.shardNext !== undefined && coverProgress.shardNext >= 0 ? `　·　下一个 ★${coverProgress.shardNext + 1}` : '';
-    sansTextLeft(ctx, `剩 ${left}${star}`, pad, subBaseline, 22, dim, 2.4, 300);
+    sansTextLeft(ctx, `剩 ${left}${star}`, pad, subBaseline, 23, dim, 2.2, 500);
   }
 
   // ── 右：关号（衬线金字，像刻在铜牌上）。两级右对齐：047 在 116，「关」压到 157
@@ -690,16 +690,28 @@ export function drawProgressBar(
  * 衬线字体栈：关号 / 统计大数 / 印文专用。
  * 「数字衬线」是品牌骨架四条之一 —— 数字要像刻上去的，不是系统默认的。
  */
-export const SERIF_FONT = '"Songti SC", "STSong", "SimSun", Georgia, "Times New Roman", serif';
+export const SERIF_FONT = '"Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", Georgia, "Times New Roman", serif';
 
 /**
  * 无衬线字体栈：微文案专用（设计稿的 `--sans`）。
  *
- * 定稿的字法分两档：**衬线给"物"**（关号、大数、印文、按钮），
- * **无衬线给"注"**（图例名、底注、余数、朱砂签）。11px 的宋体在暗底上
+ * 定稿的字法分两档：**衬线给"物"**（关号、大数、印文、主标题、主按钮），
+ * **无衬线给"注"**（图例名、底注、余数、副题、页签）。11px 的宋体在暗底上
  * 是一团极细的横，读不全；无衬线同字号下笔画匀、认得快。
  */
-export const SANS_FONT = '"PingFang SC", "Helvetica Neue", "Noto Sans SC", "Microsoft YaHei", sans-serif';
+export const SANS_FONT = '"PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", "Helvetica Neue", sans-serif';
+
+/**
+ * 字法自适应：
+ * - `>= 24px` 的标题、关号、大数保留 `SERIF_FONT` 的东方器物雅韵；
+ * - `<= 23px`（手机端不足 12px CSS）若默认走了 `SERIF_FONT`，自动切换为 `SANS_FONT`
+ *   并托底 `500` 字重，彻底消除 Windows 传统点阵宋体小字横笔断裂发虚的问题。
+ */
+function resolveFont(size: number, weight: number, family: string): string {
+  const actualFamily = size <= 23 && family === SERIF_FONT ? SANS_FONT : family;
+  const actualWeight = size <= 23 ? Math.max(weight, 500) : weight;
+  return `${actualWeight} ${size}px ${actualFamily}`;
+}
 
 /**
  * 带字距的衬线文字（逐字排版）。
@@ -720,7 +732,7 @@ export function spacedText(
   family: string = SERIF_FONT,
 ): void {
   ctx.save();
-  ctx.font = `${weight} ${size}px ${family}`;
+  ctx.font = resolveFont(size, weight, family);
   ctx.fillStyle = fill;
   ctx.textBaseline = 'alphabetic';
   // 必须显式左对齐：逐字排版是按「字的左边缘」推进的，
@@ -804,7 +816,7 @@ export function trackedWidth(
   family: string = SERIF_FONT,
 ): number {
   ctx.save();
-  ctx.font = `${weight} ${size}px ${family}`;
+  ctx.font = resolveFont(size, weight, family);
   const chars = [...text];
   const w = chars.reduce((a, ch) => a + advanceOf(ctx, ch, size), 0) + tracking * Math.max(0, chars.length - 1);
   ctx.restore();
@@ -828,7 +840,7 @@ export function trackedText(
   family: string = SERIF_FONT,
 ): void {
   ctx.save();
-  ctx.font = `${weight} ${size}px ${family}`;
+  ctx.font = resolveFont(size, weight, family);
   ctx.fillStyle = fill;
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
@@ -1082,7 +1094,7 @@ export function drawResult(
     ctx.stroke();
     // 值 19 CSS → 38，基线在格顶下 68；标签 8.5 → 17，基线 +108
     spacedText(ctx, v, sx + sW / 2, statTop + 71, 38, '#F2EEE6', 2, 700);
-    spacedText(ctx, k, sx + sW / 2, statTop + 111, 17, '#7A7468', 5, 500);
+    spacedText(ctx, k, sx + sW / 2, statTop + 112, 20, '#9CA49C', 5, 500);
   });
   void progressRatio;
 
@@ -1103,11 +1115,11 @@ export function drawResult(
 
     const done = milestone.current >= milestone.target;
     trackedText(
-      ctx, milestone.label, mx + 24, my + 28, 20,
-      done || milestone.accentDanqing ? '#E8C98A' : '#D5E3D8', 3, 600, SANS_FONT,
+      ctx, milestone.label, mx + 24, my + 29, 22,
+      done || milestone.accentDanqing ? '#E8C98A' : '#D5E3D8', 2.6, 600, SANS_FONT,
     );
     const readout = `${Math.min(milestone.current, milestone.target)} / ${milestone.target}`;
-    trackedTextRight(ctx, readout, mx + mw - 24, my + 28, 20, '#B9B2A4', 2, 600);
+    trackedTextRight(ctx, readout, mx + mw - 24, my + 29, 22, '#C8C1B4', 2, 600);
 
     const bx = mx + 24;
     const bw = mw - 48;
@@ -1210,7 +1222,7 @@ export function drawResult(
     ctx.strokeStyle = 'rgba(147,179,162,0.28)';
     ctx.lineWidth = 2;
     ctx.stroke();
-    spacedText(ctx, b.label, b.x + b.w / 2, b.y + b.h / 2 + 8, 22, '#D5E3D8', 6, 600);
+    spacedText(ctx, b.label, b.x + b.w / 2, b.y + b.h / 2 + 9, 24, '#D5E3D8', 6, 600);
   }
   // 线脚：返回大厅，最低调
   {
@@ -1219,10 +1231,10 @@ export function drawResult(
     roundRect(ctx, b.x, b.y, b.w, b.h, 28);
     ctx.fillStyle = 'transparent';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(185,178,164,0.22)';
+    ctx.strokeStyle = 'rgba(185,178,164,0.26)';
     ctx.lineWidth = 2;
     ctx.stroke();
-    spacedText(ctx, b.label, b.x + b.w / 2, b.y + b.h / 2 + 8, 21, '#B9B2A4', 6, 500);
+    spacedText(ctx, b.label, b.x + b.w / 2, b.y + b.h / 2 + 8, 23, '#C4BDB0', 6, 500);
   }
 
   return [b1, shareBtn, skinBtn, homeBtn];

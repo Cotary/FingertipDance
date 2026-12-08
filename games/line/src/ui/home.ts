@@ -126,8 +126,8 @@ const C = {
   jade: '#E4EDE6',
   jadeMid: '#D5E3D8',
   jadeBar: '#B8CFC0',
-  muted: '#7A7468',
-  mutedSoft: 'rgba(122,116,104,0.85)',
+  muted: '#9DA59D',
+  mutedSoft: 'rgba(157,165,157,0.92)',
   gold: '#D4AF6A',
   goldHi: '#FFF3D6',
   goldFace: '#F2DCA8',
@@ -150,14 +150,14 @@ export function drawHomePage(ctx: CanvasRenderingContext2D, st: HomePageState, n
   const right = M.pad + M.cardW - 44; // 票券右内边 658
 
   // ── 问候（左对齐：居中会把版心散掉）──
-  trackedText(ctx, '雨过天青', M.gut, 97, 44, C.jade, 13.2, 500);
+  trackedText(ctx, '雨过天青', M.gut, 97, 44, C.jade, 13.2, 600);
   trackedText(
     ctx,
     `无尽征途 · 从第 1 关起 —— 你在第 ${lv} 关`,
-    M.gut, 138, 20, C.muted, 6.4, 500,
+    M.gut, 140, 22, C.muted, 4.8, 500,
   );
-  // 右上角品牌字：设计稿里它在假状态栏右侧，这里落在问候的同一基线上
-  trackedTextRight(ctx, '秘色 · 天青', DESIGN_W - M.gut, 97, 22, C.gold, 5.2, 600);
+  // 右上角品牌字：保持 24px 衬线款识感
+  trackedTextRight(ctx, '秘色 · 天青', DESIGN_W - M.gut, 97, 24, C.gold, 4.8, 600);
 
   // ── 票券 ──
   drawTicket(ctx, st, now, lv, right);
@@ -202,8 +202,8 @@ export function drawHomePage(ctx: CanvasRenderingContext2D, st: HomePageState, n
   trackedText(
     ctx,
     tip,
-    DESIGN_W / 2 - trackedWidth(ctx, tip, 17, 3.74, 500) / 2,
-    1167, 17, C.mutedSoft, 3.74, 500,
+    DESIGN_W / 2 - trackedWidth(ctx, tip, 20, 2.8, 500) / 2,
+    1169, 20, C.mutedSoft, 2.8, 500,
   );
 
   const out: Button[] = [btn];
@@ -287,9 +287,9 @@ function drawTicket(ctx: CanvasRenderingContext2D, st: HomePageState, now: numbe
   ];
   let cx = M.ticketIn;
   for (const [v, k] of cells) {
-    trackedText(ctx, v, cx, ty + 317, 38, C.goldHi, 2.28, 600);
-    trackedText(ctx, k, cx, ty + 352, 18, C.muted, 5.4, 500);
-    cx += Math.max(trackedWidth(ctx, v, 38, 2.28, 600), trackedWidth(ctx, k, 18, 5.4, 500)) + 52;
+    trackedText(ctx, v, cx, ty + 316, 38, C.goldHi, 2.28, 600);
+    trackedText(ctx, k, cx, ty + 355, 21, C.muted, 4.6, 500);
+    cx += Math.max(trackedWidth(ctx, v, 38, 2.28, 600), trackedWidth(ctx, k, 21, 4.6, 500)) + 52;
   }
 }
 
@@ -382,11 +382,11 @@ function drawMilestone(ctx: CanvasRenderingContext2D, st: HomePageState): void {
   for (const seg of segs) {
     const last = lines.length - 1;
     const merged = last >= 0 ? `${lines[last]} · ${seg}` : seg;
-    if (last >= 0 && trackedWidth(ctx, merged, 19, 2.2, 500) <= tw) lines[last] = merged;
+    if (last >= 0 && trackedWidth(ctx, merged, 21, 1.8, 500) <= tw) lines[last] = merged;
     else lines.push(seg);
   }
   lines.forEach((ln, i) => {
-    trackedText(ctx, ln, tx, my + 101 + i * 36, 19, C.muted, 2.2, 500);
+    trackedText(ctx, ln, tx, my + 104 + i * 37, 21, C.muted, 1.8, 500);
   });
 
   // 进度条（5 → 10 高）
@@ -444,7 +444,7 @@ function drawShareStrip(ctx: CanvasRenderingContext2D): Button {
   const arrowX = arrowRight - arrowW;
   const textRight = arrowX - 16;
 
-  trackedTextRight(ctx, '选一关发给好友', textRight, baseline, 18, C.muted, 2.16, 500);
+  trackedTextRight(ctx, '选一关发给好友', textRight, baseline, 21, C.muted, 2.0, 500);
 
   ctx.strokeStyle = C.goldFaint;
   ctx.lineWidth = 3;

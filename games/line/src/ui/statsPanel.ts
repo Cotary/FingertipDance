@@ -40,7 +40,7 @@ export interface StatsPanelState {
 /** 色板（与 profile.ts 的 P 同源）。 */
 const P = {
   ink: '#E4EDE6',
-  muted: '#7A7468',
+  muted: '#9DA59D',
   gold: '#D4AF6A',
   goldHi: '#FFF3D6',
   cellBg: 'rgba(22,36,30,0.92)',
@@ -108,7 +108,7 @@ export function drawStatsPanel(ctx: CanvasRenderingContext2D, st: StatsPanelStat
   // ── 标题 ──
   const pad = 48;
   trackedText(ctx, '战 绩', x + pad, y + 82, 34, P.ink, 8.2, 600);
-  trackedText(ctx, '全 部 征 途 读 数', x + pad, y + 120, 17, P.muted, 4.6, 400);
+  trackedText(ctx, '全 部 征 途 读 数', x + pad, y + 122, 20, P.muted, 4.0, 500);
 
   // ── 读数列表 ──
   //

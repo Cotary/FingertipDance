@@ -75,8 +75,8 @@ export function createRankState(): RankPageState {
 // ── 色（定稿 06 排行色板）──
 const R = {
   ink: '#E4EDE6',        // c050 名字
-  inkDim: '#B9B2A4',     // i300 副行
-  muted: '#7A7468',      // i500 弱读数
+  inkDim: '#C4BDB0',     // i300 副行
+  muted: '#9DA59D',      // i500 弱读数
   gold: '#D4AF6A',
   goldHi: '#F2DCA8',
   onGold: '#2A2114',
@@ -238,7 +238,7 @@ export function drawRankPage(ctx: CanvasRenderingContext2D, st: RankPageState, _
     ? (st.global.total > 0 ? `${st.global.total} 人在榜` : '')
     : (st.friends.stats.friendCount > 0 ? `${st.friends.stats.friendCount} 位好友` : '');
   if (totalLabel) {
-    trackedTextRight(ctx, totalLabel, DESIGN_W - M.pad - 6, M.titleBase - 6, 20, R.muted, 4.4, 500);
+    trackedTextRight(ctx, totalLabel, DESIGN_W - M.pad - 6, M.titleBase - 5, 22, R.muted, 3.8, 500);
   }
 
   // ── Tab 胶囊：好友榜 / 全服榜（设计稿好友在左）──
@@ -367,8 +367,8 @@ function drawPager(
 
   const end = offset + shown;
   const label = total > 0 ? `第 ${offset + 1}–${end} 名 / 共 ${total} 人` : '';
-  const w = trackedWidth(ctx, label, 20, 2.4, 500);
-  trackedText(ctx, label, (DESIGN_W - w) / 2, y + bh / 2 + 7, 20, R.muted, 2.4, 500);
+  const w = trackedWidth(ctx, label, 21, 2.2, 500);
+  trackedText(ctx, label, (DESIGN_W - w) / 2, y + bh / 2 + 8, 21, R.muted, 2.2, 500);
 
   const out: Button[] = [];
   if (hasPrev) out.push(prev);
@@ -552,7 +552,7 @@ function drawRow(ctx: CanvasRenderingContext2D, row: Row, y: number, myRank: num
   // 名字 + 副行
   const nm = fitText(ctx, me ? `${row.name}（你）` : row.name, M.nameW, 24, 3.84, me ? 600 : 500);
   trackedText(ctx, nm, M.nameX, cy - 6, 24, me ? R.goldHi : R.ink, 3.84, me ? 600 : 500);
-  trackedText(ctx, `用时 ${row.mins} 分`, M.nameX, cy + 26, 18, R.muted, 2.88, 500);
+  trackedText(ctx, `用时 ${row.mins} 分`, M.nameX, cy + 27, 20, R.muted, 2.4, 500);
 
   // 分数（金色衬线，紧跟名字块 —— 见文件头）
   trackedText(ctx, `${row.level} 关`, M.scoreX, cy + 8, 26, R.goldHi, 1.3, 500);
