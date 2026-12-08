@@ -20,6 +20,7 @@ import {
   generateCandidate,
   targetDiff,
   mechsForLevel,
+  sizeOf,
   worldOf,
   WORLDS,
   type Candidate,
@@ -110,8 +111,8 @@ export function buildPool(
   const end = wp.from + need - 1;
   for (const ch of chaptersOf(wp.from, end)) {
     const chNeed = ch.to - ch.from + 1;
-    const chTarget = Math.min(Math.ceil(chNeed * Math.max(2.2, opts.oversample + 1)), chNeed * 3);
-    const chMaxAttempts = Math.max(opts.maxAttempts, chTarget * 12);
+    const chTarget = Math.min(Math.ceil(chNeed * Math.max(2.1, opts.oversample + 0.85)), chNeed * 3);
+    const chMaxAttempts = Math.max(opts.maxAttempts, chTarget * 18);
     let chAttempts = 0;
     let chCount = 0;
     while (chCount < chTarget && chAttempts < chMaxAttempts) {
@@ -124,6 +125,12 @@ export function buildPool(
       const cand = generateCandidate(idx, mix, attempts);
       stats.generated++;
       if (!cand) continue;
+      // 入池走廊过滤（前 70% 尝试期内生效）：把桶容量留给真正落在目标呼吸带 [-9, +15] 内的候选，
+      // 防止某章后半段耗尽同档候选后被迫跌落到低分余料。
+      if (idx > 25 && chAttempts < chMaxAttempts * 0.7) {
+        const ref = targetDiff(idx);
+        if (cand.diff < ref - 9 || cand.diff > ref + 15) continue;
+      }
 
       if (opts.usedFingerprints.has(cand.fingerprint)) {
         stats.duplicates++;
@@ -146,11 +153,17 @@ export interface Chapter {
   mechKey: string;
 }
 
-/** 把 `[from, to]` 按 `mechsForLevel` 的连续相同机制切成子章节。 */
+/** 章节唯一键（兼顾棋盘尺寸与机制组合，防止跨幕串尺寸）。 */
+export function chapterKeyOf(idx: number): string {
+  const { w, h } = sizeOf(idx);
+  return `${w}x${h}:${mechsForLevel(idx).join(',')}`;
+}
+
+/** 把 `[from, to]` 按连续相同「尺寸 + 机制」切成子章节。 */
 export function chaptersOf(from: number, to: number): Chapter[] {
   const out: Chapter[] = [];
   for (let idx = from; idx <= to; idx++) {
-    const key = mechsForLevel(idx).join(',');
+    const key = chapterKeyOf(idx);
     const last = out[out.length - 1];
     if (last && last.mechKey === key) last.to = idx;
     else out.push({ from: idx, to: idx, mechKey: key });
@@ -159,23 +172,29 @@ export function chaptersOf(from: number, to: number): Chapter[] {
 }
 
 /**
- * 难度「锯齿波浪」偏移（10 关一个周期）：
- * 每 10 关的第 1~3 关 -5（喘息）、第 4~8 关 0（标准）、第 9~10 关 +5（小考）；前 10 关不起伏。
+ * 难度「呼吸波浪」偏移（10 关一个周期）：
+ * - 前 10 关启蒙段不起伏（0）；
+ * - 每 10 关内：x1~x2 喘息爽关（-6），x3~x5 热身回升（-1），x6~x8 甜点主力（+2），
+ *   x9 精英前哨（+6），x0 十关小 Boss（+7；逢 50 关章节大考 +9）。
+ * 十关均值约 +0.4~+0.6，既保留鲜明波峰波谷，又保证每十关整体趋势稳步攀升。
  */
 export function waveOffsetOf(idx: number): number {
   if (idx <= 10) return 0;
   const r = (idx - 1) % 10;
-  if (r <= 2) return -5;
-  if (r >= 8) return 5;
-  return 0;
+  if (r <= 1) return -6;
+  if (r <= 4) return -1;
+  if (r <= 7) return 2;
+  if (r === 8) return 6;
+  return idx % 50 === 0 ? 9 : 7;
 }
 
-/** 新手关 / 新机制首现的头 3 关：必须好过（软保护，绝不做硬过滤以免缺关）。 */
+/** 新手关 / 新机制首现的头 3 关 / 第二幕双机制换章头 2 关：软保护（不硬过滤）。 */
 export function isOnboardingLevel(idx: number): boolean {
   if (idx <= 20) return true;
-  for (const start of [11, 25, 41, 59, 79]) {
+  for (const start of [11, 26, 43, 61, 81]) {
     if (idx >= start && idx < start + 3) return true;
   }
+  if (idx >= 101 && idx <= 500 && (idx - 101) % 40 < 2) return true;
   return false;
 }
 
@@ -353,24 +372,14 @@ export function calibrateTargets(
     const quant = (ds: number[], p: number): number =>
       ds[Math.min(ds.length - 1, Math.max(0, Math.round((ds.length - 1) * p)))];
     const wds = pool.map((c) => c.diff).sort((a, b) => a - b);
-    const worldLo = Math.max(quant(wds, 0.1), prevWorldHi - 3);
-    const worldHi = Math.max(quant(wds, 0.85), worldLo + 2);
+    const worldLo = Math.max(wp.diffRange[0] - 2, quant(wds, 0.15), prevWorldHi - 2);
+    const worldHi = Math.min(wp.diffRange[1] + 2, Math.max(quant(wds, 0.78), worldLo + 2));
     prevWorldHi = worldHi;
     const span = worldEnd - wp.from;
-    for (const ch of chaptersOf(wp.from, worldEnd)) {
-      const own = pool.filter((c) => mechsForLevel(c.idx).join(',') === ch.mechKey);
-      let chMin = worldLo;
-      let chMax = worldHi;
-      if (own.length > 0) {
-        const ods = own.map((c) => c.diff).sort((a, b) => a - b);
-        chMin = quant(ods, 0.05);
-        chMax = quant(ods, 0.9);
-      }
-      for (let idx = ch.from; idx <= ch.to; idx++) {
-        const t = span <= 0 ? 0 : (idx - wp.from) / span;
-        const raw = worldLo + (worldHi - worldLo) * t;
-        out.set(idx, Math.round(Math.max(chMin, Math.min(chMax, raw))));
-      }
+    for (let idx = wp.from; idx <= worldEnd; idx++) {
+      const t = span <= 0 ? 0 : (idx - wp.from) / span;
+      const raw = worldLo + (worldHi - worldLo) * t;
+      out.set(idx, Math.round(raw));
     }
   }  return out;
 }
@@ -506,40 +515,45 @@ export function orchestrateGlobal(
   const takenByWorld = new Map<number, Set<Candidate>>();
   /** 每个世界池按难度排序（避免每次 slot 都重排）。 */
   const sortedByWorld = new Map<number, Candidate[]>();
+  /** 按「世界 + 尺寸 + 机制」预分桶，避免 1500 关大世界每槽全表扫描。 */
+  const bucketByWorldKey = new Map<string, Candidate[]>();
 
   for (const wp of worldsUpTo(count)) {
     const pool = pools.get(wp.from) ?? [];
-    sortedByWorld.set(wp.from, pool.slice().sort((a, b) => a.diff - b.diff || a.seed - b.seed));
+    const sorted = pool.slice().sort((a, b) => a.diff - b.diff || a.seed - b.seed);
+    sortedByWorld.set(wp.from, sorted);
     takenByWorld.set(wp.from, new Set<Candidate>());
+    for (const c of sorted) {
+      const bk = `${wp.from}|${chapterKeyOf(c.idx)}`;
+      const arr = bucketByWorldKey.get(bk);
+      if (arr) arr.push(c);
+      else bucketByWorldKey.set(bk, [c]);
+    }
   }
 
   for (let idx = 1; idx <= count; idx++) {
     const wp = worldOf(idx);
     const pool = sortedByWorld.get(wp.from) ?? [];
     const taken = takenByWorld.get(wp.from) ?? new Set<Candidate>();
-    // 锯齿波浪：10 关一周期（x1~x3 喘息 -5 / x4~x8 标准 / x9~x0 小考 +5）。
+    // 呼吸波浪：10 关一周期（x1~x2 喘息 -6 / x3~x8 甜点爬坡 / x9~x0 精英与 Boss +6~+9）。
     const baseTarget = targets?.get(idx) ?? targetDiff(idx);
     const target = Math.max(0, Math.min(100, baseTarget + waveOffsetOf(idx)));
     const onboarding = isOnboardingLevel(idx);
-    const wantMechKey = mechsForLevel(idx).join(',');
+    const wantChapKey = chapterKeyOf(idx);
+    const ownBucket = bucketByWorldKey.get(`${wp.from}|${wantChapKey}`) ?? [];
+    const prevInWorld = out.length > 0 && worldOf(out[out.length - 1].idx) === wp ? out[out.length - 1].diff : -Infinity;
+    const wantSize = sizeOf(idx);
 
     let best: Candidate | null = null;
     let bestScore = Infinity;
 
-    /**
-     * 挑一个候选。
-     *
-     * @param minDiff   难度下限（单调约束）
-     * @param needUnique 是否要求指纹唯一
-     * @param maxErr    难度偏离目标的上限；`null` = 不限
-     * @param preferHigh 是否偏好高难度（放弃单调约束时用 —— 尽量少掉分）
-     */
-    const pick = (needUnique: boolean, maxErr: number | null, matchMech = true): void => {
-      for (const c of pool) {
+    const pick = (needUnique: boolean, maxErr: number | null, matchChapter = true, capDrop = true): void => {
+      const source = matchChapter ? ownBucket : pool;
+      for (const c of source) {
         if (taken.has(c)) continue;
-        // 机制章节不串章：59~78 纯传送门、79~100 纯冰面、各双 / 三机制章节各用各的组合
-        if (matchMech && mechsForLevel(c.idx).join(',') !== wantMechKey) continue;
+        if (!matchChapter && (c.w !== wantSize.w || c.h !== wantSize.h)) continue;
         if (needUnique && usedFp.has(c.fingerprint)) continue;
+        if (capDrop && prevInWorld - c.diff > 24) continue;
         const diffErr = Math.abs(c.diff - target);
         // **难度带宽**：偏离目标超过这个幅度的候选一律不考虑（形状多样性不能把难度带偏）。
         if (maxErr !== null && diffErr > maxErr) continue;
@@ -553,11 +567,14 @@ export function orchestrateGlobal(
       }
     };
 
-    // 分层回退（从严到宽，始终按「离目标最近」挑）：
-    // ① 唯一 + 带宽内 + 对口机制 ② 唯一 + 对口机制 ③ 唯一（放宽机制）④ 任意（最后兜底）
-    pick(true, BAND, true);
-    if (!best) pick(true, null, true);
-    if (!best) pick(true, null, false);    if (!best) {
+    // 分层渐进回退（从严到宽，防止单桶尾段一步退化到无上限误差而拉垮十关均值）：
+    pick(true, BAND, true, true);
+    if (!best) pick(true, BAND + 3, true, true);
+    if (!best) pick(true, BAND + 6, true, true);
+    if (!best) pick(true, BAND + 4, false, true);
+    if (!best) pick(true, null, true, true);
+    if (!best) pick(true, null, true, false);
+    if (!best) pick(true, null, false, false);    if (!best) {
       for (const c of pool) {
         if (!taken.has(c)) {
           best = c;

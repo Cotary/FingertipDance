@@ -74,7 +74,7 @@ function dragTo(session: CoverSession, solFlat: number[], n: number): void {
 
 describe('松手宽限期', () => {
   it('关卡表可用', () => {
-    expect(LEVELS.length).toBe(1000);
+    expect(LEVELS.length).toBe(2000);
   });
 
   it('松手未通关 → paused，路径与重来次数都不动', () => {

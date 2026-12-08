@@ -24,6 +24,7 @@ import { carveAndVerify } from './carve';
 import { computeDiff, measure, mechCognitiveWeight, type DiffContext, type Metrics } from './metrics';
 import { buildRuleSet, replay, type RuleSet } from './rules';
 import { splicePortals } from './portal';
+import { solve } from './solver';
 import { estimateSolutions } from './solcount';
 import { CoverCell, DIR, dirVec, packCell, cellType } from './types';
 
@@ -131,94 +132,103 @@ export interface Candidate {
  */
 export const WORLDS: WorldParams[] = [
   {
-    // 世界一 苗圃：4×5，无机制 —— 30 秒一局，建立「一笔铺满」的手感与连胜惯性
+    // 世界一 苗圃（第一幕·启蒙）：4×5，无机制 —— 30 秒一局，建立「一笔铺满」手感与连胜惯性
     from: 1, to: 10, w: 4, h: 5, w2: 4, h2: 5,
     endpoints: 'free', mechs: [], families: ['domino', 'notch', 'corner', 'scatter'], scatterPairs: 0,
     diffRange: [20, 28],
     holeRatio: [0, 0.10],
   },
   {
-    // 世界二 石溪：5×5 —— 第 11 关引入单向门
-    from: 11, to: 24, w: 5, h: 5, w2: 5, h2: 5,
+    // 世界二 石溪（第一幕·单向门）：5×5 —— 第 11 关引入单向门
+    from: 11, to: 25, w: 5, h: 5, w2: 5, h2: 5,
     endpoints: 'free', mechs: ['oneway'], families: ['corner', 'notch', 'island', 'domino'], scatterPairs: 1,
-    diffRange: [27, 36],
+    diffRange: [28, 36],
     holeRatio: [0, 0.14],
   },
   {
-    // 世界三 苔原：5×6 —— 钉起点 + 第 25 关引入星屑顺序
-    from: 25, to: 40, w: 5, h: 6, w2: 5, h2: 6,
+    // 世界三 苔原（第一幕·星屑）：5×6 —— 钉起点 + 第 26 关引入星屑顺序
+    from: 26, to: 42, w: 5, h: 6, w2: 5, h2: 6,
     endpoints: 'start', mechs: ['shard'], families: ['domino', 'notch', 'scatter', 'composite'], scatterPairs: 1,
-    diffRange: [34, 44],
+    diffRange: [35, 43],
+    holeRatio: [0.06, 0.16],
+  },
+  {
+    // 世界四 熔炉（第一幕·锁钥）：5×6 —— 第 43 关引入钥匙与门
+    from: 43, to: 60, w: 5, h: 6, w2: 5, h2: 6,
+    endpoints: 'start', mechs: ['keygate'], families: ['domino', 'notch', 'scatter', 'island'], scatterPairs: 2,
+    diffRange: [40, 47],
     holeRatio: [0, 0.16],
   },
   {
-    // 世界四 熔炉：5×6 —— 第 41 关引入钥匙与门
-    from: 41, to: 58, w: 5, h: 6, w2: 5, h2: 6,
-    endpoints: 'start', mechs: ['keygate'], families: ['domino', 'notch', 'scatter', 'island'], scatterPairs: 2,
-    diffRange: [38, 46],
+    // 世界五 深井（第一幕·折跃与冰原，冲百关解锁鸣沙·丹青）：6×6 —— 钉两端；61 关传送门、81 关冰面
+    from: 61, to: 100, w: 6, h: 6, w2: 6, h2: 6,
+    endpoints: 'both', mechs: ['portal'], families: ['scatter', 'domino', 'notch', 'composite'], scatterPairs: 2,
+    diffRange: [45, 53],
+    holeRatio: [0.06, 0.18],
+  },
+  {
+    // 世界六 云阶（第二幕·初融 101~500）：6×6 —— 双机制黄金心流区，每 40 关轮换全部 10 组双机制配对
+    from: 101, to: 500, w: 6, h: 6, w2: 6, h2: 6,
+    endpoints: 'both', mechs: ['oneway', 'shard'], families: ['scatter', 'composite', 'domino'], scatterPairs: 3,
+    diffRange: [52, 62],
     holeRatio: [0, 0.18],
   },
   {
-    // 世界五 深井：6×6 —— 钉两端；第 59 关传送门、第 79 关冰面（见 `mechsForLevel`）
-    from: 59, to: 100, w: 6, h: 6, w2: 6, h2: 6,
-    endpoints: 'both', mechs: ['portal'], families: ['domino', 'scatter', 'notch', 'composite'], scatterPairs: 2,
-    diffRange: [42, 50],
-    holeRatio: [0, 0.22],
-  },
-  {
-    // 世界六 云阶：6×6 → 6×7 —— 双机制章节，每 50 关换一组（见 `mechsForLevel`）
-    from: 101, to: 400, w: 6, h: 6, w2: 6, h2: 7,
-    endpoints: 'both', mechs: ['oneway', 'shard'], families: ['scatter', 'composite', 'domino'], scatterPairs: 3,
-    diffRange: [50, 58],
-    holeRatio: [0.06, 0.24],
-  },
-  {
-    // 世界七 星穹：封顶 7×7 —— 三机制章节，每 150 关换一组（见 `mechsForLevel`）。
-    // 难度靠机制混搭 + 回溯深度，而不是继续放大盘面。
-    from: 401, to: 1000, w: 7, h: 7, w2: 7, h2: 7,
-    endpoints: 'both', mechs: ['oneway', 'shard', 'keygate'], families: ['composite', 'domino'], scatterPairs: 3,
-    diffRange: [57, 68],
-    holeRatio: [0.10, 0.26],
+    // 世界七 星穹（第三幕·纵横 501~1250 [6×7] + 第四幕·无尽星穹 1251~2000 [封顶 7×7]）：
+    // 每 50 关一章，穿插「素盘十字路口章（盘内散石 + 单一纯粹机制）」「双机制精巧章」与「三机制交响章」。
+    from: 501, to: 2000, w: 6, h: 7, w2: 7, h2: 7,
+    endpoints: 'both', mechs: ['oneway', 'shard', 'keygate'], families: ['scatter', 'domino', 'composite'], scatterPairs: 3,
+    diffRange: [60, 73],
+    holeRatio: [0.05, 0.18],
   },
 ];
 
 /**
- * 某一关实际启用的机制（**子章节轮换**）。
+ * 某一关实际启用的机制（**2000 关四幕子章节轮换**）。
  *
- * `WORLDS[].mechs` 只是该世界的「默认机制」；真正的投放按关号细分：
- *
- * - 1~100 关：把 5 种机制逐个巡礼完（首现 11 / 25 / 41 / 59 / 79），
- *   让玩家在解锁丹青之前就见全规则；
- * - 101~400 关：每 50 关换一组**双机制**，告别单一机制连打；
- * - 401~1000 关：每 150 关换一组**三机制**（单关最多 3 种，棋盘不至于过杂）。
- *
- * 地图上的 7 个世界（名字 / 配色）保持不变，这里只改世界内部的机制节奏。
+ * - 第一幕（1~100 关）：5 种机制单机制巡礼（首现 11 / 26 / 43 / 61 / 81），
+ *   难度温和推进，护送玩家顺畅通关第 100 关解锁「鸣沙·丹青」；
+ * - 第二幕（101~500 关）：每 40 关换一组**双机制**（10 章走遍 C(5,2)=10 种双机制组合）；
+ * - 第三、四幕（501~2000 关）：每 50 关一章（共 30 章），在**三机制交响章**之间穿插
+ *   **素盘十字路口章**（`['ice']` / `['portal']` + 盘内散石，致敬第 100 关开阔迷津）与**双机制精巧章**，
+ *   消除长线视觉与规则疲劳，单关最多不超过 3 种机制。
  */
 export function mechsForLevel(idx: number): MechKind[] {
   if (idx <= 10) return [];
-  if (idx <= 24) return ['oneway'];
-  if (idx <= 40) return ['shard'];
-  if (idx <= 58) return ['keygate'];
-  if (idx <= 78) return ['portal'];
+  if (idx <= 25) return ['oneway'];
+  if (idx <= 42) return ['shard'];
+  if (idx <= 60) return ['keygate'];
+  if (idx <= 80) return ['portal'];
   if (idx <= 100) return ['ice'];
-  if (idx <= 400) {
+  if (idx <= 500) {
     const groups: MechKind[][] = [
       ['oneway', 'shard'],
       ['oneway', 'ice'],
       ['portal', 'shard'],
       ['keygate', 'ice'],
+      ['oneway', 'keygate'],
       ['keygate', 'portal'],
+      ['shard', 'ice'],
+      ['oneway', 'portal'],
+      ['keygate', 'shard'],
       ['portal', 'ice'],
     ];
-    return groups[Math.min(groups.length - 1, Math.floor((idx - 101) / 50))].slice();
+    return groups[Math.min(groups.length - 1, Math.floor((idx - 101) / 40))].slice();
   }
-  const groups: MechKind[][] = [
+  const lateCycle: MechKind[][] = [
     ['oneway', 'shard', 'keygate'],
-    ['oneway', 'shard', 'ice'],
+    ['ice'], // 素盘十字路口章 · 冰原迷津
     ['oneway', 'portal', 'shard'],
+    ['keygate', 'ice'], // 双机制精巧章
+    ['oneway', 'shard', 'ice'],
+    ['portal'], // 素盘十字路口章 · 虚空折跃
     ['keygate', 'portal', 'ice'],
+    ['portal', 'ice'], // 双机制精巧章
+    ['oneway', 'keygate', 'portal'],
+    ['shard', 'keygate', 'ice'],
   ];
-  return groups[Math.min(groups.length - 1, Math.floor((Math.max(401, idx) - 401) / 150))].slice();
+  const ch = Math.floor((Math.max(501, idx) - 501) / 50);
+  return lateCycle[ch % lateCycle.length].slice();
 }
 
 /**
@@ -938,6 +948,14 @@ export function generateCandidate(
    * 顺序随机化保证每个家族在整个表里被用到的频率大致均匀。
    */
   const familyOrder = rng.shuffle(wp.families.slice());
+  // 后期「素盘十字路口章」（idx > 500 且单机制）：优先尝试 scatter（盘内孤立散石），复刻开阔迷津感
+  if (idx > 500 && mechsForLevel(idx).length === 1 && wp.families.includes('scatter') && rng.chance(0.75)) {
+    const si = familyOrder.indexOf('scatter');
+    if (si > 0) {
+      familyOrder.splice(si, 1);
+      familyOrder.unshift('scatter');
+    }
+  }
 
   const wantD = dOf(wp.endpoints);
   const budget = holeBudgetOf(idx);
@@ -1039,8 +1057,10 @@ export function generateCandidate(
       ? design.path.map((l) => design.cells[l])
       : null;
 
+  // 不再强制调用 buildDeadEnds 把起终点砌进只有 1 个出口的角落死端小房间：
+  // 传 0 保留开阔十字路口，再直接从参考解首尾钉死 START / END（若盘面自然有度=1 格，解的首尾本来就在上面）。
   const carve = carveAndVerify(design.cells, w, h, rng, {
-    wantDeadEnds: wantD,
+    wantDeadEnds: 0,
     /**
      * **步数预算：8000**（原 40000）。
      *
@@ -1070,14 +1090,9 @@ export function generateCandidate(
   const cells = carve.cells;
   if (cells.length < 10 || !isConnected(cells, w, h)) return null;
 
-  // 死端 → 局部编号
-  const localOf = new Map<number, number>();
-  cells.forEach((c, i) => localOf.set(c, i));
-  const deadLocals = carve.deadEnds
-    .map((c) => localOf.get(c))
-    .filter((v): v is number => v !== undefined);
-  const startAt = deadLocals.length > 0 ? deadLocals[0] : -1;
-  const endAt = deadLocals.length > 1 ? deadLocals[1] : -1;
+  // 直接按 wantD（0=自由 / 1=钉起点 / 2=钉两端）从参考解首尾钉死端点，保留起手十字路口自由度
+  const startAt = wantD >= 1 ? carve.path[0] : -1;
+  const endAt = wantD >= 2 ? carve.path[carve.path.length - 1] : -1;
 
   // 3. 组装盘面
   const grid = new Uint8Array(w * h);
@@ -1161,6 +1176,8 @@ export function generateCandidate(
 
   // 8. 度量 + 打分
   const metrics = measure(rs2, path);
+  // 机制章节（第 11 关起）禁止退化为零机制白板关
+  if (mechs.length > 0 && metrics.mechKinds === 0) return null;
   // 解数估计：纯网格模式下剪枝始终有效，实测 ~1ms/关。
   // 它是难度的核心指标（唯一性），必须在候选阶段就算出来，
   // 否则池子按难度分层时用的都是「未知解数」的粗估。
@@ -1182,9 +1199,20 @@ export function generateCandidate(
     false,
     path,
   );
-  metrics.solutionCount = est.count;
-  // 求解器平均回溯量：人类体感难度的核心代理指标（见 computeDiff 的「决策迷惑度」）。
-  metrics.searchNodes = est.avgExpanded;
+  // 站在玩家真实规则（带固定起终点 + 全部机制生效）下做 3 次确定性试路：
+  // 同时量出中位回溯与最小回溯，识别「碰对第一个分叉就一路直通」的假难盘。
+  const trialStart = startAt >= 0 ? startAt : path[0];
+  const trialExps: number[] = [];
+  const fullSols = new Set<string>([path.join(',')]);
+  for (let k = 0; k < 3; k++) {
+    const tr = solve(rs2, mulberry32((seed ^ ((k + 1) * 40503)) >>> 0), trialStart, 1600, 0, 0.9, true);
+    trialExps.push(tr.expanded);
+    if (tr.path) fullSols.add(tr.path.join(','));
+  }
+  trialExps.sort((a, b) => a - b);
+  metrics.solutionCount = wantD >= 1 ? fullSols.size : Math.max(est.count, fullSols.size);
+  metrics.minSearchNodes = trialExps[0];
+  metrics.searchNodes = trialExps[1];
 
   // 反「伪难题」：强制走廊占比过高的中大盘，障碍再多也只是沿管子描线，没有解谜乐趣。
   // 小盘（<= 24 格）不卡，免得世界一的形状空间被掏空。
@@ -1193,7 +1221,7 @@ export function generateCandidate(
   const ctx: DiffContext = {
     mechTerm: mechTermOf(mechs, cells.length),
     mechWeight: mechCognitiveWeight(mechs),
-    baitTerm: Math.min(1, metrics.maxBaitDepth / 6),
+    baitTerm: Math.min(1, metrics.maxBaitDepth / 8),
     // 规模归一区间跟着当前尺寸配置走 —— 见 `sizeRange` 的说明。
     sizeFloor: range.floor,
     sizeCeil: range.ceil,
@@ -1213,7 +1241,7 @@ export function generateCandidate(
     solutionFlat: path.map((i) => rs2.flatOf[i]),
     metrics,
     diff,
-    deadEnds: deadLocals.length,
+    deadEnds: wantD,
     deadEndCells: metrics.deadEnds,
     mechKinds: metrics.mechKinds,
     startAt,
@@ -1229,11 +1257,22 @@ export function generateCandidate(
 /** 中大盘允许的最长强制走廊占比；超过即视为「描线管子盘」，丢弃该候选。 */
 export const MAX_CORRIDOR_RATIO = 0.45;
 
-/** 生成一关（内部重试）。失败返回 null。 */
+/** 生成单关（内部重试并择优贴近目标难度，供单关调用/测试；批量建池走 `generateCandidate`）。 */
 export function generateLevel(idx: number, globalSeed: number): Candidate | null {
+  const target = targetDiff(idx);
+  let best: Candidate | null = null;
+  let bestErr = Infinity;
+  let valid = 0;
   for (let attempt = 0; attempt < 60; attempt++) {
     const c = generateCandidate(idx, globalSeed, attempt);
-    if (c) return c;
+    if (!c) continue;
+    const err = Math.abs(c.diff - target);
+    if (err < bestErr) {
+      best = c;
+      bestErr = err;
+    }
+    valid++;
+    if (err <= 5 || valid >= 5) return best;
   }
-  return null;
+  return best;
 }

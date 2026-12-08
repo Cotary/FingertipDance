@@ -10,8 +10,8 @@ func TestCoverLevelsLoad(t *testing.T) {
 	if err := CoverLevels.Load("testdata/nonexistent"); err != nil {
 		t.Fatalf("加载 cover 关卡表失败: %v", err)
 	}
-	if CoverLevels.Count() != 1000 {
-		t.Fatalf("关卡数 = %d，期望 1000", CoverLevels.Count())
+	if CoverLevels.Count() != 2000 {
+		t.Fatalf("关卡数 = %d，期望 2000", CoverLevels.Count())
 	}
 	if CoverLevels.Version() == "" {
 		t.Fatal("版本号不应为空")

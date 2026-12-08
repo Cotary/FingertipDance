@@ -97,37 +97,43 @@ describe('mechCognitiveWeight', () => {
   });
 });
 
-describe('waveOffsetOf · 锯齿波浪', () => {
+describe('waveOffsetOf · 呼吸波浪', () => {
   it('前 10 关启蒙段不起伏', () => {
     for (let i = 1; i <= 10; i++) expect(waveOffsetOf(i)).toBe(0);
   });
 
-  it('每 10 关一周期：x1~x3 喘息 -5，x4~x8 标准 0，x9~x0 小考 +5', () => {
-    expect(waveOffsetOf(11)).toBe(-5);
-    expect(waveOffsetOf(13)).toBe(-5);
-    expect(waveOffsetOf(14)).toBe(0);
-    expect(waveOffsetOf(18)).toBe(0);
-    expect(waveOffsetOf(19)).toBe(5);
-    expect(waveOffsetOf(20)).toBe(5);
-    expect(waveOffsetOf(21)).toBe(-5);
-    expect(waveOffsetOf(1000)).toBe(5);
+  it('每 10 关一周期：x1~x2 喘息 -6，x3~x5 热身 -1，x6~x8 甜点 +2，x9 精英 +6，x0 Boss +7/+9', () => {
+    expect(waveOffsetOf(11)).toBe(-6);
+    expect(waveOffsetOf(12)).toBe(-6);
+    expect(waveOffsetOf(13)).toBe(-1);
+    expect(waveOffsetOf(15)).toBe(-1);
+    expect(waveOffsetOf(16)).toBe(2);
+    expect(waveOffsetOf(18)).toBe(2);
+    expect(waveOffsetOf(19)).toBe(6);
+    expect(waveOffsetOf(20)).toBe(7);
+    expect(waveOffsetOf(21)).toBe(-6);
+    expect(waveOffsetOf(50)).toBe(9);
+    expect(waveOffsetOf(2000)).toBe(9);
   });
 
-  it('偏移只会是 -5 / 0 / +5', () => {
-    for (let i = 1; i <= 1000; i++) expect([-5, 0, 5]).toContain(waveOffsetOf(i));
+  it('偏移只会落在预设呼吸梯度集合内', () => {
+    for (let i = 1; i <= 2000; i++) expect([-6, -1, 0, 2, 6, 7, 9]).toContain(waveOffsetOf(i));
   });
 });
 
 describe('isOnboardingLevel', () => {
-  it('前 20 关与各机制首现的头 3 关受保护', () => {
+  it('前 20 关、各单机制首现头 3 关及第二幕换章头 2 关受保护', () => {
     expect(isOnboardingLevel(1)).toBe(true);
     expect(isOnboardingLevel(20)).toBe(true);
-    for (const s of [25, 41, 59, 79]) {
+    for (const s of [26, 43, 61, 81]) {
       expect(isOnboardingLevel(s)).toBe(true);
       expect(isOnboardingLevel(s + 2)).toBe(true);
       expect(isOnboardingLevel(s + 3)).toBe(false);
     }
-    expect(isOnboardingLevel(500)).toBe(false);
+    expect(isOnboardingLevel(101)).toBe(true);
+    expect(isOnboardingLevel(102)).toBe(true);
+    expect(isOnboardingLevel(103)).toBe(false);
+    expect(isOnboardingLevel(600)).toBe(false);
   });
 });
 
@@ -226,28 +232,38 @@ describe('drawResult · 里程碑条布局', () => {
 });
 
 describe('mechsForLevel · 机制章节轮换', () => {
-  it('前 10 关无机制；前 100 关把 5 种机制巡礼完（首现 11 / 25 / 41 / 59 / 79）', () => {
+  it('前 10 关无机制；前 100 关把 5 种机制巡礼完（首现 11 / 26 / 43 / 61 / 81）', () => {
     for (let i = 1; i <= 10; i++) expect(mechsForLevel(i)).toEqual([]);
     const firstSeen = new Map<string, number>();
     for (let i = 1; i <= 100; i++) {
       for (const m of mechsForLevel(i)) if (!firstSeen.has(m)) firstSeen.set(m, i);
     }
     expect(firstSeen.get('oneway')).toBe(11);
-    expect(firstSeen.get('shard')).toBe(25);
-    expect(firstSeen.get('keygate')).toBe(41);
-    expect(firstSeen.get('portal')).toBe(59);
-    expect(firstSeen.get('ice')).toBe(79);
+    expect(firstSeen.get('shard')).toBe(26);
+    expect(firstSeen.get('keygate')).toBe(43);
+    expect(firstSeen.get('portal')).toBe(61);
+    expect(firstSeen.get('ice')).toBe(81);
   });
 
-  it('101~400 关每关恰好 2 种机制；401~1000 关每关恰好 3 种（单关不超过 3 种）', () => {
-    for (let i = 101; i <= 400; i++) expect(mechsForLevel(i)).toHaveLength(2);
-    for (let i = 401; i <= 1000; i++) expect(mechsForLevel(i)).toHaveLength(3);
+  it('101~500 关每关恰好 2 种机制；501~2000 关穿插素盘单机制、双机制与三机制（1~3 种）', () => {
+    for (let i = 101; i <= 500; i++) expect(mechsForLevel(i)).toHaveLength(2);
+    let sawMinimalist = false;
+    let sawTriple = false;
+    for (let i = 501; i <= 2000; i++) {
+      const len = mechsForLevel(i).length;
+      expect(len).toBeGreaterThanOrEqual(1);
+      expect(len).toBeLessThanOrEqual(3);
+      if (len === 1) sawMinimalist = true;
+      if (len === 3) sawTriple = true;
+    }
+    expect(sawMinimalist).toBe(true);
+    expect(sawTriple).toBe(true);
   });
 
-  it('同一章节内机制组合稳定（每 50 / 150 关才换组）', () => {
-    expect(mechsForLevel(101)).toEqual(mechsForLevel(150));
-    expect(mechsForLevel(151)).not.toEqual(mechsForLevel(150));
-    expect(mechsForLevel(401)).toEqual(mechsForLevel(550));
+  it('同一章节内机制组合稳定（第二幕每 40 关、第三四幕每 50 关换组）', () => {
+    expect(mechsForLevel(101)).toEqual(mechsForLevel(140));
+    expect(mechsForLevel(141)).not.toEqual(mechsForLevel(140));
+    expect(mechsForLevel(501)).toEqual(mechsForLevel(550));
     expect(mechsForLevel(551)).not.toEqual(mechsForLevel(550));
   });
 });
@@ -258,11 +274,12 @@ describe('SIZE_CONFIG / WORLDS · 尺寸阶梯封顶 7×7', () => {
     expect(SIZE_CONFIG.cap).toEqual({ w: 7, h: 7 });
   });
 
-  it('起步 4×5，401 关起封顶 7×7，全程不超过 7×7', () => {
+  it('起步 4×5，第三幕 6×7，第四幕封顶 7×7，全程不超过 7×7', () => {
     expect(sizeOf(1)).toEqual({ w: 4, h: 5 });
-    expect(sizeOf(401)).toEqual({ w: 7, h: 7 });
-    expect(sizeOf(1000)).toEqual({ w: 7, h: 7 });
-    for (let i = 1; i <= 1000; i += 7) {
+    expect(sizeOf(501)).toEqual({ w: 6, h: 7 });
+    expect(sizeOf(1251)).toEqual({ w: 7, h: 7 });
+    expect(sizeOf(2000)).toEqual({ w: 7, h: 7 });
+    for (let i = 1; i <= 2000; i += 7) {
       const { w, h } = sizeOf(i);
       expect(w).toBeLessThanOrEqual(7);
       expect(h).toBeLessThanOrEqual(7);
@@ -271,7 +288,7 @@ describe('SIZE_CONFIG / WORLDS · 尺寸阶梯封顶 7×7', () => {
 
   it('世界边界与地图的 7 个诗意世界一致', () => {
     expect(WORLDS.map((w) => [w.from, w.to])).toEqual([
-      [1, 10], [11, 24], [25, 40], [41, 58], [59, 100], [101, 400], [401, 1000],
+      [1, 10], [11, 25], [26, 42], [43, 60], [61, 100], [101, 500], [501, 2000],
     ]);
   });
 });

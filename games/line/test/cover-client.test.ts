@@ -34,8 +34,8 @@ function loadLevels(): LevelEntryWithSolution[] {
 const LEVELS = loadLevels();
 
 describe('cover 客户端状态机', () => {
-  it('关卡表可读取且有 1000 关', () => {
-    expect(LEVELS.length).toBe(1000);
+  it('关卡表可读取且有 2000 关', () => {
+    expect(LEVELS.length).toBe(2000);
   });
 
   it('参考解能按状态机一步步走完并通关（抽样 60 关，含传送门关卡）', () => {

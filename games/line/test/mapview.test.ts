@@ -169,7 +169,7 @@ describe('关卡地图', () => {
       expect(MAP_WORLDS[i].to).toBe(COVER_WORLDS[i].to);
     }
     expect(MAP_WORLDS[0].from).toBe(1);
-    expect(MAP_WORLDS[MAP_WORLDS.length - 1].to).toBe(1000);
+    expect(MAP_WORLDS[MAP_WORLDS.length - 1].to).toBe(2000);
   });
 
   it('关号能映射到所属世界', () => {
@@ -177,6 +177,7 @@ describe('关卡地图', () => {
     expect(worldOf(10)).toBe(0);
     expect(worldOf(11)).toBe(1);
     expect(worldOf(900)).toBe(6);
+    expect(worldOf(2000)).toBe(6);
   });
 
   it('可视区间随滚动平移', () => {

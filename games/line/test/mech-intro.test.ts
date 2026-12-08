@@ -47,10 +47,10 @@ describe('真实关卡表的机制分布', () => {
     // 关卡表更新后数字变化是正常的，把这里改掉即可，但要意识到
     // 「玩家第一次遇到某机制」的位置跟着变了。
     expect(firstLevelOf(CoverCell.ONEWAY, LEVELS)).toBe(11);
-    expect(firstLevelOf(CoverCell.SHARD, LEVELS)).toBe(25);
-    expect(firstLevelOf(CoverCell.KEY, LEVELS)).toBe(41);
-    expect(firstLevelOf(CoverCell.PORTAL, LEVELS)).toBe(59);
-    expect(firstLevelOf(CoverCell.ICE, LEVELS)).toBe(79);
+    expect(firstLevelOf(CoverCell.SHARD, LEVELS)).toBe(26);
+    expect(firstLevelOf(CoverCell.KEY, LEVELS)).toBe(43);
+    expect(firstLevelOf(CoverCell.PORTAL, LEVELS)).toBe(61);
+    expect(firstLevelOf(CoverCell.ICE, LEVELS)).toBe(81);
   });
 
   it('引导教过的机制全部在前 100 关内出现（关卡设计：解锁丹青前见全 5 种机制）', () => {
@@ -191,7 +191,7 @@ describe('分批加载', () => {
   it('前 50 关能扫到单向门与星屑', () => {
     const first50 = LEVELS.slice(0, 50);
     expect(firstLevelOf(CoverCell.ONEWAY, first50)).toBe(11);
-    expect(firstLevelOf(CoverCell.SHARD, first50)).toBe(25);
+    expect(firstLevelOf(CoverCell.SHARD, first50)).toBe(26);
   });
 });
 

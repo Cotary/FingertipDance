@@ -25,7 +25,7 @@
  *   121 格的唯一解才是真正的硬骨头。
  *   没有这一项，早期世界的难度分会全部顶到 40+，根本压不进目标区间。
  */
-import type { RuleSet } from './rules';
+import { applyMove, candidateMoves, type RuleSet } from './rules';
 import { CoverCell } from './types';
 
 /** 度量结果（全部是「量出来的事实」，不是目标）。 */
@@ -58,6 +58,10 @@ export interface Metrics {
    * 可选：老调用点 / 老测试不传时按 0 处理（决策迷惑度只剩诱饵项）。
    */
   searchNodes?: number;
+  /** 玩家完整规则下多次尝试的最小展开节点数（抓「撞对第一个分叉就零回溯一路到底」的假难盘）。 */
+  minSearchNodes?: number;
+  /** 沿参考解在完整规则下的有效十字路口加权占比（0..1，前 8 步权重翻倍）。 */
+  crossroadsRatio?: number;
 }
 
 /**
@@ -251,6 +255,73 @@ function connectedExcept(rs: RuleSet, visited: Uint8Array): boolean {
   return count === total;
 }
 
+/**
+ * 站在玩家真实规则（钥匙/门/星屑/单向门/传送门/冰面全部生效）下，
+ * 沿参考解测量每一步的「有效十字路口率」与「岔路陷阱深度」。
+ */
+export function measureCrossroads(
+  rs: RuleSet,
+  path: number[],
+): { crossroadsRatio: number; trapDepth: number } {
+  if (path.length <= 1 || rs.n === 0) return { crossroadsRatio: 0, trapDepth: 0 };
+  const visited = new Uint8Array(rs.n);
+  let cur = path[0];
+  visited[cur] = 1;
+  const state = {
+    keyMask: rs.typeOf[cur] === CoverCell.KEY ? 1 << rs.groupOf[cur] : 0,
+    shardNext: rs.typeOf[cur] === CoverCell.SHARD && rs.groupOf[cur] === 0 ? 1 : 0,
+  };
+
+  let pos = 1;
+  let stepNo = 0;
+  let weightSum = 0;
+  let crossSum = 0;
+  let trapDepth = 0;
+
+  while (pos < path.length) {
+    const moves = candidateMoves(rs, cur, visited, state.keyMask, state.shardNext);
+    const w = stepNo < 8 ? 2 : 1;
+    weightSum += w;
+    if (moves.length >= 3) crossSum += w * 1.0;
+    else if (moves.length === 2) crossSum += w * 0.75;
+
+    const nextCell = path[pos];
+    const rightMv = moves.find((m) => m.consumed[0] === nextCell);
+
+    // 对每个错误分支，顺着玩家最可能继续走的方向探最多 12 步，量出「走多深才撞墙」
+    if (moves.length >= 2) {
+      for (const mv of moves) {
+        if (mv === rightMv) continue;
+        const simVis = visited.slice();
+        const simSt = { keyMask: state.keyMask, shardNext: state.shardNext };
+        applyMove(mv, simVis, simSt);
+        let head = mv.target;
+        let d = 1;
+        while (d < 12) {
+          const nxt = candidateMoves(rs, head, simVis, simSt.keyMask, simSt.shardNext);
+          if (nxt.length === 0) break;
+          applyMove(nxt[0], simVis, simSt);
+          head = nxt[0].target;
+          d++;
+        }
+        if (d > trapDepth) trapDepth = d;
+      }
+    }
+
+    const chosen = rightMv ?? moves[0];
+    if (!chosen) break;
+    applyMove(chosen, visited, state);
+    cur = chosen.target;
+    pos += chosen.consumed.length;
+    stepNo++;
+  }
+
+  return {
+    crossroadsRatio: weightSum > 0 ? crossSum / weightSum : 0,
+    trapDepth,
+  };
+}
+
 /** 统计度量（不含解数 —— 解数需要额外枚举，成本较高，由调用方按需填）。 */
 export function measure(rs: RuleSet, path: number[]): Metrics {
   const n = rs.n;
@@ -264,6 +335,7 @@ export function measure(rs: RuleSet, path: number[]): Metrics {
   }
   const corridor = longestCorridor(rs);
   const baits = analyzeBaits(rs);
+  const cross = measureCrossroads(rs, path);
   const mechKindsSet = new Set<number>();
   let mechCount = 0;
   for (let i = 0; i < n; i++) {
@@ -282,10 +354,11 @@ export function measure(rs: RuleSet, path: number[]): Metrics {
     longestCorridor: corridor,
     corridorRatio: n > 0 ? corridor / n : 0,
     baits: baits.baits,
-    maxBaitDepth: baits.maxDepth,
+    maxBaitDepth: Math.max(baits.maxDepth, cross.trapDepth),
     mechCount,
     mechKinds: mechKindsSet.size,
     solutionCount: 0,
+    crossroadsRatio: cross.crossroadsRatio,
   };
 }
 
@@ -438,28 +511,40 @@ export function mechCognitiveWeight(mechs: readonly string[]): number {
 export function computeDiff(m: Metrics, ctx: DiffContext): number {
   const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
-  // ① 决策迷惑度（35%）
+  // ① 玩家真实试错回溯量（40%）：同时看中位回溯与最小回溯，筛掉「碰对首向就零回溯滑到底」的假难盘
   const nodes = m.searchNodes ?? 0;
-  const backtrackTerm = nodes > 0 ? clamp01((Math.log10(nodes + 1) - 1.2) / 2.3) : 0;
-  const confusionTerm = 0.65 * backtrackTerm + 0.35 * clamp01(ctx.baitTerm);
+  let backtrackTerm: number;
+  if (m.minSearchNodes !== undefined) {
+    const medBack = Math.max(0, nodes - m.required);
+    const minBack = Math.max(0, m.minSearchNodes - m.required);
+    const logNorm = (b: number) => (b > 0 ? clamp01(Math.log10(b + 1) / 2.8) : 0);
+    backtrackTerm = 0.65 * logNorm(medBack) + 0.35 * logNorm(minBack);
+  } else {
+    backtrackTerm = nodes > 0 ? clamp01((Math.log10(nodes + 1) - 1.2) / 2.3) : 0;
+  }
 
-  // ② 解空间稀缺度（25%）：1 解 = 1.0，6+ 解 = 0.0；count=0（没采到）按唯一解处理
+  // ② 有效十字路口率 × 解空间稀缺度（25%）：单行道即使唯一解也不算难，十字路口多且真解少才拿高分
   const uniqTerm = m.solutionCount > 0 ? clamp01(1 - (m.solutionCount - 1) / 5) : 1;
+  const cross =
+    m.crossroadsRatio !== undefined
+      ? clamp01(m.crossroadsRatio)
+      : clamp01(1 - m.corridorRatio * 1.4);
+  const crossTerm = 0.55 * cross + 0.45 * uniqTerm * (0.35 + 0.65 * cross);
 
-  // ③ 人类认知负荷（25%）
+  // ③ 岔路陷阱深度与转弯密度（20%）
   const turnDensity = m.required > 0 ? m.turns / m.required : 0;
   const turnTerm = clamp01((turnDensity - 0.22) / 0.38);
-  const endTerm = clamp01(m.deadEnds / 2);
-  const mechLoad = clamp01(ctx.mechWeight ?? ctx.mechTerm);
-  const cognitiveTerm = 0.35 * turnTerm + 0.25 * endTerm + 0.4 * mechLoad;
+  const trapTerm = 0.7 * clamp01(ctx.baitTerm) + 0.3 * turnTerm;
 
-  // ④ 盘面视野负荷（15%）
+  // ④ 盘面视野与有效机制乘数（15%，砍掉按世界序号和机制数量白送的保底分）
   const floor = ctx.sizeFloor ?? SIZE_FLOOR;
   const ceil = ctx.sizeCeil ?? SIZE_CEIL;
   const sizeNorm = ceil > floor ? clamp01((m.required - floor) / (ceil - floor)) : 0.5;
-  const worldHint = clamp01(ctx.worldTerm ?? 0);
-  const scopeTerm = 0.7 * Math.pow(sizeNorm, 0.85) + 0.3 * worldHint;
+  const mechLoad = clamp01(ctx.mechWeight ?? ctx.mechTerm);
+  const effectiveMech = mechLoad * (0.25 + 0.75 * cross);
+  const scopeTerm = 0.53 * Math.pow(sizeNorm, 0.85) + 0.47 * effectiveMech;
+  void ctx.worldTerm;
 
-  const raw = 0.35 * confusionTerm + 0.25 * uniqTerm + 0.25 * cognitiveTerm + 0.15 * scopeTerm;
+  const raw = 0.4 * backtrackTerm + 0.25 * crossTerm + 0.2 * trapTerm + 0.15 * scopeTerm;
   return Math.max(0, Math.min(100, Math.round(clamp01(raw) * 100)));
 }

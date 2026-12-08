@@ -415,12 +415,12 @@ export interface World {
  */
 export const WORLDS: World[] = [
   { from: 1, to: 10, name: '苗圃', accent: '#8FE3A8' },
-  { from: 11, to: 24, name: '石溪', accent: '#7FC8F0' },
-  { from: 25, to: 40, name: '苔原', accent: '#7FE0C4' },
-  { from: 41, to: 58, name: '熔炉', accent: '#F0906A' },
-  { from: 59, to: 100, name: '深井', accent: '#8C9BE8' },
-  { from: 101, to: 400, name: '云阶', accent: '#E8D9B8' },
-  { from: 401, to: 1000, name: '星穹', accent: '#F2C86A' },
+  { from: 11, to: 25, name: '石溪', accent: '#7FC8F0' },
+  { from: 26, to: 42, name: '苔原', accent: '#7FE0C4' },
+  { from: 43, to: 60, name: '熔炉', accent: '#F0906A' },
+  { from: 61, to: 100, name: '深井', accent: '#8C9BE8' },
+  { from: 101, to: 500, name: '云阶', accent: '#E8D9B8' },
+  { from: 501, to: 2000, name: '星穹', accent: '#F2C86A' },
 ];
 
 /** 世界末关（插旗的关号）。 */

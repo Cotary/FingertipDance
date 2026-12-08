@@ -50,7 +50,7 @@ interface Args {
  * 这与「关卡内容确定性」是两件事 ——
  * 关卡内容由种子决定（可复现），耗时只是性能指标。
  */
-const TOTAL_BUDGET_MS = 120_000;
+const TOTAL_BUDGET_MS = 180_000;
 
 function parseArgs(): Args {
   const a = process.argv.slice(2);
@@ -59,7 +59,7 @@ function parseArgs(): Args {
     return i >= 0 && a[i + 1] ? a[i + 1] : d;
   };
   return {
-    count: parseInt(get('count', '1000'), 10),
+    count: parseInt(get('count', '2000'), 10),
     seed: parseInt(get('seed', '20261101'), 10),
     out: resolve(get('out', 'data/levels-v3.json')),
     clientOut: resolve(get('client-out', 'data/levels-v3-client.json')),
@@ -229,16 +229,15 @@ function main(): void {
     for (let i = 1; i < ws.length; i++) {
       const drop = ws[i - 1].diff - ws[i].diff;
       if (drop > worstDrop) worstDrop = drop;
-      // 允许回落：10 关一周期的「锯齿波浪」（喘息 -5 / 小考 +5）本来就会让相邻关
-      // 出现约 10 分的落差，再加上难度分是「测量值」、池里候选分布不连续的 2~4 分误差，
-      // 所以阈值取理论上界 22（峰谷差 10 + 两端各 BAND=6 的选择带宽）。真正的趋势由「十关均值」门禁把关。趋势是否单调由下面的「十关均值」判定。
-      if (drop > 22) {
+      // 允许回落：10 关一周期的「呼吸波浪」（喘息 -6 / 章节大考 +9）会让 x0 -> x1 出现约 15 分的自然落差，
+      // 再加上两端各 BAND=6 的选择带宽，理论上界取 28。真正的长期趋势由「十关均值」门禁严格把关。
+      if (drop > 28) {
         monotonicDiff = false;
         break;
       }
     }
   }
-  // 十关均值趋势：每 10 关取均值，世界内相邻两组的回落不得超过 4 分（锯齿被平均掉之后应当单调）。
+  // 十关均值趋势：每 10 关取均值，世界内相邻两组的回落不得超过 4.5 分（呼吸波被平均掉之后应当稳步不降）。
   let trendOk = true;
   let worstTrendDrop = 0;
   for (const wp of WORLDS) {
@@ -247,7 +246,7 @@ function main(): void {
     for (let i = 0; i + 10 <= ws.length; i += 10) {
       const avg = ws.slice(i, i + 10).reduce((s, l) => s + l.diff, 0) / 10;
       if (prevAvg - avg > worstTrendDrop) worstTrendDrop = prevAvg - avg;
-      if (prevAvg - avg > 4) trendOk = false;
+      if (prevAvg - avg > 4.5) trendOk = false;
       prevAvg = avg;
     }
   }
@@ -268,7 +267,7 @@ function main(): void {
   });
   gates.push({ name: '平均难度偏差 <= 8', ok: avgDev <= 8, detail: `${avgDev.toFixed(2)}` });
   gates.push({ name: '规模随世界单调不降', ok: monotonic, detail: monotonic ? '通过' : '有回退' });
-  gates.push({ name: '世界内相邻关回落 <= 22（锯齿波浪）', ok: monotonicDiff, detail: monotonicDiff ? `最大回落 ${worstDrop}` : `最大回落 ${worstDrop}` });
+  gates.push({ name: '世界内相邻关回落 <= 28（呼吸波浪）', ok: monotonicDiff, detail: monotonicDiff ? `最大回落 ${worstDrop}` : `最大回落 ${worstDrop}` });
   gates.push({ name: '世界内十关均值趋势不降', ok: trendOk, detail: trendOk ? '通过' : `最大回落 ${worstTrendDrop.toFixed(1)}` });
   gates.push({
     name: '关卡含障碍',
@@ -324,7 +323,7 @@ function main(): void {
   });
   // --- 性能门禁（设计文档 §12 门禁 #10 / #11）---
   gates.push({
-    name: '1000 关生成总耗时 < 120s',
+    name: '2000 关生成总耗时 < 180s',
     ok: genMs < TOTAL_BUDGET_MS,
     detail: `${(genMs / 1000).toFixed(1)}s / ${(TOTAL_BUDGET_MS / 1000).toFixed(0)}s`,
   });

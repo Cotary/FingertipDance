@@ -139,8 +139,8 @@ export const webPlatform: Platform = {
   ad: {
     async showRewarded(placement: string) {
       console.log('[mock ad] rewarded', placement);
-      // 模拟 3 秒广告
-      await new Promise((r) => setTimeout(r, 3000));
+      // 网页本地调试缩短为 300ms（真机仍播真实激励视频）
+      await new Promise((r) => setTimeout(r, 300));
       return true;
     },
     async showInterstitial(placement: string) {

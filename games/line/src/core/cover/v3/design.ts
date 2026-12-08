@@ -740,14 +740,43 @@ export function designShape(
        */
       const remaining = totalDeadline - Date.now();
       if (!deterministic && remaining <= 0) return null;
-      const sol = solve(
-        rs,
-        rng,
-        -1,
-        opts.solveBudget ?? 20000,
-        // 确定性模式 -> deadlineMs = 0（不限时）；调试模式 -> 用剩余墙钟。
-        deterministic ? 0 : Math.min(remaining, opts.solveDeadlineMs ?? 60),
-      );
+      const budgetSteps = opts.solveBudget ?? 20000;
+      const stepDeadline = deterministic ? 0 : Math.min(remaining, opts.solveDeadlineMs ?? 60);
+
+      // 优先尝试从盘内十字路口（度 >= 3）起手，避免固定起点永远落到四个角落
+      let sol: ReturnType<typeof solve> | null = null;
+      if (opts.deadEnds === 0 && rng.chance(0.75)) {
+        let hasForcedEnd = false;
+        let blackCnt = 0;
+        let whiteCnt = 0;
+        const degs = new Int32Array(rs.n);
+        for (let i = 0; i < rs.n; i++) {
+          let d = 0;
+          for (let k = 0; k < 4; k++) if (rs.nbr[i * 4 + k] >= 0) d++;
+          degs[i] = d;
+          if (d <= 1) hasForcedEnd = true;
+          const flat = cells[i];
+          if (((flat % w) + Math.floor(flat / w)) % 2 === 0) blackCnt++;
+          else whiteCnt++;
+        }
+        if (!hasForcedEnd) {
+          const wantColor = cells.length % 2 === 1 ? (blackCnt >= whiteCnt ? 0 : 1) : -1;
+          const crossStarts: number[] = [];
+          for (let i = 0; i < rs.n; i++) {
+            if (degs[i] < 3) continue;
+            const flat = cells[i];
+            const col = ((flat % w) + Math.floor(flat / w)) % 2;
+            if (wantColor < 0 || col === wantColor) crossStarts.push(i);
+          }
+          if (crossStarts.length > 0) {
+            const trySol = solve(rs, rng, rng.pick(crossStarts), Math.min(3000, budgetSteps), stepDeadline);
+            if (trySol.path) sol = trySol;
+          }
+        }
+      }
+      if (!sol) {
+        sol = solve(rs, rng, -1, budgetSteps, stepDeadline);
+      }
       if (!sol.path) continue;
       // **把解带出去** —— 让 carve 走 hint 快路径，省掉第二次搜索。
       foundPath = sol.path;

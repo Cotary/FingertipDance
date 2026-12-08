@@ -29,7 +29,7 @@ const CLIENT = clientTable as unknown as { version: string; count: number; level
 
 describe('cover 模式契约', () => {
   it('客户端表不含参考解（解绝不下发）', () => {
-    expect(CLIENT.levels.length).toBe(1000);
+    expect(CLIENT.levels.length).toBe(2000);
     for (const lv of CLIENT.levels) {
       expect((lv as unknown as { solution?: string }).solution).toBeUndefined();
     }

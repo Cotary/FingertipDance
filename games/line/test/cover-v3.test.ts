@@ -308,7 +308,7 @@ describe('cover v3 / 挖洞构造', () => {
 describe('cover v3 / 难度曲线', () => {
   it('目标难度随关号单调不降', () => {
     let prev = -1;
-    for (let idx = 1; idx <= 1000; idx++) {
+    for (let idx = 1; idx <= 2000; idx++) {
       const t = targetDiff(idx);
       expect(t, `第 ${idx} 关目标难度回落`).toBeGreaterThanOrEqual(prev);
       prev = t;
@@ -333,11 +333,11 @@ describe('cover v3 / 难度曲线', () => {
       expect(wp.to).toBeGreaterThanOrEqual(wp.from);
       expectFrom = wp.to + 1;
     }
-    expect(expectFrom - 1).toBe(1000);
+    expect(expectFrom - 1).toBe(2000);
   });
 
   it('实际难度落在目标附近（平均偏差 <= 8）', () => {
-    const idxs = [5, 25, 50, 100, 250, 550, 850];
+    const idxs = [5, 20, 50, 100, 300, 900, 1700];
     const devs: number[] = [];
     for (const idx of idxs) {
       const c = generateLevel(idx, SEED);
