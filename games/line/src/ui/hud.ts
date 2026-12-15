@@ -133,10 +133,10 @@ export function drawPlayFootnote(
   undos: number,
   chrome?: ThemeChrome,
 ): void {
-  const size = 21;
-  const track = 4.2;
+  const size = 24;
+  const track = 2.4;
   const dim = chrome?.inkDim ?? chrome?.inkSoft ?? CLAY_UI.inkSoft;
-  const num = chrome ? (chrome.inkStrong ?? 'rgba(212,230,218,0.96)') : CLAY_UI.ink;
+  const num = chrome ? (chrome.inkStrong ?? '#F0F6F2') : CLAY_UI.ink;
   const head = '本关重来 ';
   const mid = String(undos);
   const tail = ' 次 · 零重来 = ★★★';
@@ -145,15 +145,15 @@ export function drawPlayFootnote(
   // 此前在 ctx.restore() 之后再调用依赖 ctx.font 的闭包 w(head)，导致用默认 10px 字体测宽，
   // 让中间数字与「来」字重叠（实测渲染成「本关重0来次」）。
   const wHead = trackedWidth(ctx, head, size, track, 500, SANS_FONT);
-  const wMid = trackedWidth(ctx, mid, size, track, 600, SANS_FONT);
+  const wMid = trackedWidth(ctx, mid, size, track, 700, SANS_FONT);
   const wTail = trackedWidth(ctx, tail, size, track, 500, SANS_FONT);
   const total = wHead + wMid + wTail + track * 2;
 
   let x = DESIGN_W / 2 - total / 2;
-  const base = 1142;
+  const base = 1148;
   sansTextLeft(ctx, head, x, base, size, dim, track, 500);
   x += wHead + track;
-  sansTextLeft(ctx, mid, x, base, size, num, track, 600);
+  sansTextLeft(ctx, mid, x, base, size, num, track, 700);
   x += wMid + track;
   sansTextLeft(ctx, tail, x, base, size, dim, track, 500);
 }
@@ -315,7 +315,7 @@ export function drawPlayTip(
 
   // 设计稿的金面**没有内描边**：上亮下暗全靠那一道 180° 渐变。
   // 加 1.4px 高光边会把金条封成一个圆环（像胶囊药丸），金面反而变平
-  spacedText(ctx, b.label, b.x + b.w / 2, y + b.h / 2 + 11, 30, '#2A2114', 9, 700);
+  spacedText(ctx, b.label, b.x + b.w / 2, y + b.h / 2 + 12, 34, '#2A2114', 10, 700);
 }
 
 /**
@@ -352,7 +352,7 @@ export function drawPlaySub(
   ctx.lineWidth = 2;
   ctx.stroke();
   ctx.restore();
-  spacedText(ctx, b.label, b.x + b.w / 2, b.y + dy + b.h / 2 + 8, 22, ink, 6, 600);
+  spacedText(ctx, b.label, b.x + b.w / 2, b.y + dy + b.h / 2 + 10, 27, ink, 7, 600, SANS_FONT);
 }
 
 /**
@@ -539,8 +539,8 @@ export function drawPlayLegend(
     if (mark) mark(ctx, x + sw / 2, top + sw / 2, sw, it.ink);
     else drawLegendMark(ctx, it.kind, x + sw / 2, top + sw / 2, sw, it.ink);
 
-    // 名称：无衬线 19px / 500 字重，保证暗底小字笔画清晰不发虚
-    sansText(ctx, it.label, x + sw / 2, top + sw + 29, 19, label, 1.4, 500);
+    // 名称：无衬线 22px / 600 字重，确保真机与模拟器缩放下笔画饱满不发虚
+    sansText(ctx, it.label, x + sw / 2, top + sw + 32, 22, label, 0.6, 600);
   });
 }
 
@@ -585,12 +585,10 @@ export function drawHud(
     // 只是"退色"，不是"变细"，退成细体就成了另一个字体
     const doneW = trackedWidth(ctx, String(done), 68, 2, 900);
     trackedText(ctx, String(done), pad, numBaseline, 68, ink, 2, 900);
-    trackedText(ctx, `/ ${total}`, pad + doneW + 16, numBaseline, 36, dim, 4, 900);
+    trackedText(ctx, `/ ${total}`, pad + doneW + 16, numBaseline, 38, dim, 3, 700);
 
-    // 「剩 34 · 下一个 ★2」：11 CSS / 300 / 字距 .22em / --i500，**整行同色**。
-    // 设计稿里 ★2 并没有单独提金 —— 提了金，这行就从"注"升成了"读数"
     const star = coverProgress.shardNext !== undefined && coverProgress.shardNext >= 0 ? `　·　下一个 ★${coverProgress.shardNext + 1}` : '';
-    sansTextLeft(ctx, `剩 ${left}${star}`, pad, subBaseline, 23, dim, 2.2, 500);
+    sansTextLeft(ctx, `剩 ${left}${star}`, pad, subBaseline, 25, dim, 1.8, 500);
   }
 
   // ── 右：关号（衬线金字，像刻在铜牌上）。两级右对齐：047 在 116，「关」压到 157
@@ -614,10 +612,10 @@ export function drawHud(
   const goldHi = chrome?.inkStrong ?? '#F2DCA8';
   // 设计稿 `.g-lv` 是 **300**：关号是铜牌上的铭文，细体才有刻的味儿；
   // 加粗会把它变成"还能点的按钮"
-  const lvW = trackedWidth(ctx, lv, 52, 3, 300);
-  trackedText(ctx, lv, rightX - lvW, 116, 52, goldHi, 3, 300);
-  const gw = trackedWidth(ctx, lvUnit, 24, 8, 300);
-  trackedText(ctx, lvUnit, rightX - gw, subBaseline, 24, gold, 8, 300);
+  const lvW = trackedWidth(ctx, lv, 56, 3, 500);
+  trackedText(ctx, lv, rightX - lvW, 116, 56, goldHi, 3, 500);
+  const gw = trackedWidth(ctx, lvUnit, 26, 6, 500);
+  trackedText(ctx, lvUnit, rightX - gw, subBaseline, 26, gold, 6, 500);
 
   // 皮肤计数挪到底部进度条右侧（见 `drawProgressBar`）。
   void skinName;
@@ -703,13 +701,14 @@ export const SANS_FONT = '"PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei"
 
 /**
  * 字法自适应：
- * - `>= 24px` 的标题、关号、大数保留 `SERIF_FONT` 的东方器物雅韵；
- * - `<= 23px`（手机端不足 12px CSS）若默认走了 `SERIF_FONT`，自动切换为 `SANS_FONT`
- *   并托底 `500` 字重，彻底消除 Windows 传统点阵宋体小字横笔断裂发虚的问题。
+ * - `>= 27px` 的标题、关号、大数保留 `SERIF_FONT` 的东方器物雅韵；
+ * - `<= 26px`（手机端约 11–13px CSS）若默认走了 `SERIF_FONT`，自动切换为 `SANS_FONT`；
+ *   且 Windows / 多数中文字体没有真正的 500/600 字重，小字号用 500 会触发合成伪粗体
+ *   导致笔画黏连发糊，因此 `<= 26px` 仅在显式需要加粗（`>= 700`）时用 `700`，其余统一 `400`。
  */
 function resolveFont(size: number, weight: number, family: string): string {
-  const actualFamily = size <= 23 && family === SERIF_FONT ? SANS_FONT : family;
-  const actualWeight = size <= 23 ? Math.max(weight, 500) : weight;
+  const actualFamily = size <= 26 && family === SERIF_FONT ? SANS_FONT : family;
+  const actualWeight = size <= 26 ? (weight >= 700 ? 700 : 400) : weight;
   return `${actualWeight} ${size}px ${actualFamily}`;
 }
 

@@ -1,5 +1,5 @@
 {
-  "description": "连连看 - 路径连线小游戏",
+  "description": "指尖一线 - 青瓷一笔画小游戏",
   "setting": {
     "es6": true,
     "enhance": true,
@@ -9,11 +9,33 @@
     "coverView": true,
     "autoAudits": false,
     "showShadowRootInWxmlPanel": true,
-    "packNpmManually": false
+    "packNpmManually": false,
+    "compileWorklet": false,
+    "uglifyFileName": false,
+    "uploadWithSourceMap": true,
+    "packNpmRelationList": [],
+    "minifyWXSS": true,
+    "minifyWXML": true,
+    "localPlugins": false,
+    "disableUseStrict": false,
+    "useCompilerPlugins": false,
+    "condition": false,
+    "babelSetting": {
+      "ignore": [],
+      "disablePlugins": [],
+      "outputPath": ""
+    }
   },
   "compileType": "game",
   "libVersion": "3.0.0",
-  "appid": "touristappid",
-  "projectname": "连连看",
-  "condition": {}
+  "appid": "wx88a2e13b14f64387",
+  "projectname": "指尖一线",
+  "condition": {},
+  "simulatorPluginLibVersion": {},
+  "packOptions": {
+    "ignore": [],
+    "include": []
+  },
+  "isGameTourist": false,
+  "editorSetting": {}
 }

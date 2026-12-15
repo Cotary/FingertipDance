@@ -282,8 +282,8 @@ export function drawProfilePage(ctx: CanvasRenderingContext2D, st: ProfilePageSt
     const vW = trackedWidth(ctx, v, 38, 1.5, 400);
     trackedText(ctx, v, x + (cellW - vW) / 2, M.statsY + 62, 38, P.goldHi, 1.5, 400);
 
-    const kW = trackedWidth(ctx, k, 20, 4.2, 500);
-    trackedText(ctx, k, x + (cellW - kW) / 2, M.statsY + 103, 20, P.muted, 4.2, 500);
+    const kW = trackedWidth(ctx, k, 22, 3.6, 500);
+    trackedText(ctx, k, x + (cellW - kW) / 2, M.statsY + 104, 22, P.muted, 3.6, 500);
   });
 
   // ── 3. 功能行（定稿 pf-funcs：衬线标签 + 右值 / 玉青开关）──
@@ -336,8 +336,8 @@ export function drawProfilePage(ctx: CanvasRenderingContext2D, st: ProfilePageSt
     } else if (r.accent) {
       // 战绩：零重来 ★★★ ×N —— 星级是「零重来通关」的关数，永远三颗满星
       const times = `×${st.threeStarCount}`;
-      const tW = trackedWidth(ctx, times, 20, 3.6, 600);
-      trackedTextRight(ctx, times, right, base, 20, P.gold, 3.6, 600);
+      const tW = trackedWidth(ctx, times, 22, 3.0, 600);
+      trackedTextRight(ctx, times, right, base, 22, P.gold, 3.0, 600);
 
       const sr = 9;
       const sGap = 7;
@@ -350,10 +350,10 @@ export function drawProfilePage(ctx: CanvasRenderingContext2D, st: ProfilePageSt
       }
 
       const label = '零重来';
-      const lW = trackedWidth(ctx, label, 20, 3.6, 500);
-      trackedText(ctx, label, starsRight - starsW - 14 - lW, base, 20, P.gold, 3.6, 500);
+      const lW = trackedWidth(ctx, label, 22, 3.0, 500);
+      trackedText(ctx, label, starsRight - starsW - 14 - lW, base, 22, P.gold, 3.0, 500);
     } else if (r.value !== undefined) {
-      trackedTextRight(ctx, r.value, right, base, 21, P.muted, 3.2, 500);
+      trackedTextRight(ctx, r.value, right, base, 23, P.muted, 2.6, 500);
     }
 
     buttons.push({ x: M.pad, y: ry, w: DESIGN_W - M.pad * 2, h: M.rowH, label: '', kind: 'ghost', id: r.id });

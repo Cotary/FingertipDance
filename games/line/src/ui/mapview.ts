@@ -386,9 +386,9 @@ export const RAIL = {
   center: SCENE.x + SCENE.w - 24,
   /** 轨道宽度 */
   width: 6,
-  /** 轨道上下端（卡片内收 48） */
-  top: SCENE.y + 48,
-  bottom: SCENE.y + SCENE.h - 48,
+  /** 轨道上下端：上避开右上角 ∞ 无尽标，下避开卡底图例行 */
+  top: SCENE.y + 116,
+  bottom: SCENE.y + SCENE.h - 80,
   /** 滑块最小高度：太短就抓不住 */
   thumbMinH: 56,
 } as const;

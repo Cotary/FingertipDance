@@ -113,12 +113,12 @@ describe('棋盘页 · 命中与解锁', () => {
 
   it('货架几何按设计稿：卡 320×252、间距 22、两列左沿 44 / 386', () => {
     const a = shelfCardRect(0);
-    expect([a.x, a.y, a.w, a.h]).toEqual([44, 480, 320, 253]);
+    expect([a.x, a.y, a.w, a.h]).toEqual([44, 418, 320, 253]);
     const b = shelfCardRect(1);
     expect(b.x).toBe(386);
-    expect(b.y).toBe(480);
+    expect(b.y).toBe(418);
     const c = shelfCardRect(2);
-    expect([c.x, c.y]).toEqual([44, 480 + 253 + 18]);
+    expect([c.x, c.y]).toEqual([44, 418 + 253 + 18]);
   });
 
   it('每张卡都能点中，且互不重叠', () => {

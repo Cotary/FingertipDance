@@ -161,17 +161,17 @@ describe('大厅绘制冒烟', () => {
       { equipped: 'wood', selected: 'wood', unlocked: new Set(['wood']), page: 0, themeSelected: 'mise', themeEquipped: 'mise', maxLevel: 0 },
       1000,
     );
-    // 分段永远在（皮肤入口不能靠"有没有内容"决定是否出现）
-    expect(b1.map((b) => b.id)).toEqual(['themeTab', 'skinTab']);
+    // 已去掉棋子皮肤分段胶囊：已装备默认主题时不再出额外按钮
+    expect(b1.map((b) => b.id)).toEqual([]);
     // 换一套已解锁但没装备的 → 出现「使用」按钮
     const b2 = drawSkinsPage(
       ctx,
       { equipped: 'wood', selected: 'wood', unlocked: new Set(['wood']), page: 0, themeSelected: 'mingsha', themeEquipped: 'mise', maxLevel: 200 },
       1000,
     );
-    expect(b2.map((b) => b.id)).toEqual(['themeTab', 'skinTab', 'equipTheme']);
+    expect(b2.map((b) => b.id)).toEqual(['equipTheme']);
     // 金按钮落在屏内、在右半侧（设计稿右上角状态位）
-    const b = b2[2];
+    const b = b2[0];
     expect(b.x + b.w).toBeLessThanOrEqual(750);
     expect(b.y + b.h).toBeLessThanOrEqual(1334);
     expect(b.x).toBeGreaterThan(375);

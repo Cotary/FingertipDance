@@ -28,7 +28,7 @@ import { trackedText, trackedWidth, type Button } from './hud';
 /** 色板与 `statsPanel.ts` / `profile.ts` 同源（深瓷底 + 金）。 */
 const P = {
   ink: '#E4EDE6',
-  muted: '#7A7468',
+  muted: '#A8B2AA',
   gold: '#D4AF6A',
   goldHi: '#FFF3D6',
   cellBg: 'rgba(22,36,30,0.96)',
@@ -91,11 +91,11 @@ export function drawAgeGate(ctx: CanvasRenderingContext2D, hasPrivacy: boolean):
   ctx.stroke();
 
   centered(ctx, AGE_RATING, badgeCY + 17, 52, P.goldHi, 2, 600);
-  centered(ctx, '周岁及以上', badgeCY + 92, 19, P.muted, 4.2, 400);
+  centered(ctx, '周岁及以上', badgeCY + 94, 22, P.muted, 3.6, 500);
 
   // ── 正文三行 ──
   AGE_LINES.forEach((line, i) => {
-    centered(ctx, line, y + 386 + i * 46, 20, P.ink, 1.2, 400);
+    centered(ctx, line, y + 388 + i * 48, 23, P.ink, 0.8, 500);
   });
 
   const buttons: Button[] = [];
@@ -108,9 +108,9 @@ export function drawAgeGate(ctx: CanvasRenderingContext2D, hasPrivacy: boolean):
   let linkY = y + 386 + AGE_LINES.length * 46;
   if (hasPrivacy) {
     const label = '《隐私保护指引》';
-    const w = trackedWidth(ctx, label, 19, 1.2, 400);
-    trackedText(ctx, label, cx - w / 2, linkY, 19, P.gold, 1.2, 400);
-    buttons.push({ x: cx - w / 2 - 12, y: linkY - 24, w: w + 24, h: 40, label: '', kind: 'ghost', id: 'ageGatePrivacy' });
+    const w = trackedWidth(ctx, label, 23, 1.2, 500);
+    trackedText(ctx, label, cx - w / 2, linkY + 4, 23, P.gold, 1.2, 500);
+    buttons.push({ x: cx - w / 2 - 12, y: linkY - 22, w: w + 24, h: 42, label: '', kind: 'ghost', id: 'ageGatePrivacy' });
   }
 
   // ── 主按钮 ──

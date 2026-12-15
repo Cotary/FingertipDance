@@ -134,17 +134,13 @@ describe('皮肤网格 · 几何与点击', () => {
     expect(skinIdAt(999)).toBe('');
   });
 
-  it('皮肤分段返回可点的卡（拥有的整张可点，广告卡给解锁键）', () => {
+  it('主题页不再展示棋子皮肤分段胶囊，只渲染主题大卡与货架', () => {
     const ids = drawSkinsPage(
       fakeCtx(),
-      state({ tab: 'skins', unlocked: new Set(['wood', 'mint', 'graphite']) }),
+      state({ tab: 'skins', themeSelected: 'mise', themeEquipped: 'mise' }),
       0,
     ).map((b) => b.id);
-    expect(ids).toContain('skinTab');
-    expect(ids).toContain('themeTab');
-    // wood 是「使用中」→ 不出按钮；graphite 已拥有未装备 → 可点
-    expect(ids).toContain(`skin:${SKINS.findIndex((s) => s.id === 'graphite')}`);
-    // 未解锁的广告皮肤给「看视频解锁」
-    expect(ids).toContain(`skinAd:${SKINS.findIndex((s) => s.id === 'slate')}`);
+    expect(ids).not.toContain('skinTab');
+    expect(ids).not.toContain('themeTab');
   });
 });

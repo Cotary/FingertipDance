@@ -573,19 +573,26 @@ function dropPose(
   cell: number,
   cfg?: { lift?: number; swell?: number },
 ): { dy: number; k: number; alpha: number } {
+  // 连续拖拽走线时，格子已在盘面上：不做透明闪现、不做高空 30% 上蹿，
+  // 改为克制的「轻压 → 微抬回位」（≤2–3px 位移、0.955→1.02→1.0 缩放），跟手不晃眼。
   const p = 1 - Math.pow(1 - t, 3);
-  const lift = (cfg?.lift ?? 0.30) * cell;
-  const swell = cfg?.swell ?? 1.14;
-  if (p < 0.55) {
-    const k = p / 0.55;
+  const dip = Math.min(0.045, (cfg?.lift ?? 0.04) * 0.16) * cell;
+  const peak = Math.min(1.025, 1 + ((cfg?.swell ?? 1.06) - 1) * 0.18);
+  if (p < 0.45) {
+    const k = p / 0.45;
     return {
-      dy: -lift * (1 - k) + cell * 0.037 * k,
-      k: swell + (0.97 - swell) * k,
-      alpha: Math.min(1, k * 1.6),
+      dy: dip * k,
+      k: 1 - 0.045 * k,
+      alpha: 1,
     };
   }
-  const k = (p - 0.55) / 0.45;
-  return { dy: cell * 0.037 * (1 - k), k: 0.97 + 0.03 * k, alpha: 1 };
+  const k = (p - 0.45) / 0.55;
+  const bounce = Math.sin(k * Math.PI);
+  return {
+    dy: dip * (1 - k),
+    k: 0.955 + 0.045 * k + (peak - 1) * bounce,
+    alpha: 1,
+  };
 }
 
 // ── 进场 ───────────────────────────────────────────────────
@@ -1149,14 +1156,21 @@ function drawTrail(
   if (path.length < 2) return;
   let pts = path.map((f) => center(layout, f, w));
 
-  // 沥金生长：设计稿是 `stroke-dashoffset` 匀速推 420ms（0.57px/ms）。
-  // 这里按**速度**而不是按时长复刻：一格 ≈ `1.75 × 格宽` 毫秒，
-  // 于是画长线慢、画短线快，手感是一致的匀速"堆"，而不是每段都硬等 420ms。
+  // 沥金生长：只生长最新连上的最后一段（pts[n-2] → pts[n-1]），
+  // 前面已走完的线段保持稳定，避免每走一格整条线缩回起点重画、导致整盘闪跳。
   const grow = kit.motion?.grow ?? 0;
   let growT = 1;
   if (grow > 0 && st.trailAt) {
     growT = (now - st.trailAt) / Math.max(60, layout.cell * grow);
-    if (growT < 1) pts = truncatePts(pts, Math.max(1e-4, growT));
+    if (growT < 1) {
+      const k = Math.max(1e-4, growT);
+      const prev = pts[pts.length - 2];
+      const curr = pts[pts.length - 1];
+      pts = [
+        ...pts.slice(0, -1),
+        { x: prev.x + (curr.x - prev.x) * k, y: prev.y + (curr.y - prev.y) * k },
+      ];
+    }
   }
 
   if (kit.trail) {

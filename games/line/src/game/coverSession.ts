@@ -89,7 +89,8 @@ export class CoverSession {
 
   private listeners: Array<(e: CoverSessionEvent) => void> = [];
   private dragging = false;
-  /** 宽限期截止时刻（`Date.now()` 基准）；0 = 不在宽限期 */
+  /** 上一次拖拽拒绝（blocked / break）的去重键，防止手指停在禁格或斜角时 60Hz 连发抖动与震动 */
+  private lastRejectKey = '';
 
   /** 订阅事件。 */
   on(fn: (e: CoverSessionEvent) => void): void {
@@ -106,12 +107,14 @@ export class CoverSession {
     this.state = createCoverState(runtime);
     this.layout = computeLayout(runtime.level.w, runtime.level.h);
     this.dragging = false;
+    this.lastRejectKey = '';
     this.emit({ type: 'level_loaded', runtime });
   }
 
   /** 按下。 */
   pointerDown(x: number, y: number): void {
     if (!this.state) return;
+    this.lastRejectKey = '';
 
     // ── 松手定住：按回线头 / 线头的邻格 → 接着走；按别处 → 作废后照常起步 ──
     if (this.state.phase === 'paused') {
@@ -164,14 +167,27 @@ export class CoverSession {
     const before = this.state.path.length;
     const r = tryCoverMove(this.state, local);
     if (r === 'moved') {
+      this.lastRejectKey = '';
       const consumed = this.state.path.length - before;
       this.emit({ type: 'moved', idx: this.flatOf(local), consumed });
     } else if (r === 'backtracked') {
+      this.lastRejectKey = '';
       this.emit({ type: 'backtracked', idx: this.flatOf(local) });
+    } else if (r === 'same') {
+      this.lastRejectKey = '';
     } else if (r === 'blocked') {
-      this.emit({ type: 'blocked', idx: this.flatOf(local) });
+      const flat = this.flatOf(local);
+      const key = `blocked:${flat}`;
+      if (this.lastRejectKey !== key) {
+        this.lastRejectKey = key;
+        this.emit({ type: 'blocked', idx: flat });
+      }
     } else if (r === 'break') {
-      this.emit({ type: 'break' });
+      const key = `break:${local}`;
+      if (this.lastRejectKey !== key) {
+        this.lastRejectKey = key;
+        this.emit({ type: 'break' });
+      }
     }
   }
 
@@ -179,6 +195,7 @@ export class CoverSession {
   pointerUp(): void {
     if (!this.state || !this.dragging) return;
     this.dragging = false;
+    this.lastRejectKey = '';
     if (!this.state) return;
 
     if (isCoverSolved(this.state)) {

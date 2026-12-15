@@ -280,9 +280,9 @@ function drawMist(ctx: CanvasRenderingContext2D, p: MapPalette): void {
 /** 右上角的 ∞ / 无 尽：路没有终点。 */
 function drawInfinityMark(ctx: CanvasRenderingContext2D): void {
   const cx = SCENE.x + 604;
-  const cy = SCENE.y + 64;
-  label(ctx, '∞', cx, cy, 42, 'rgba(242,220,168,0.55)', { weight: 500 });
-  label(ctx, '无 尽', cx, cy + 36, 17, 'rgba(185,178,164,0.42)', { weight: 500, tracking: 6 });
+  const cy = SCENE.y + 62;
+  label(ctx, '∞', cx, cy, 42, 'rgba(242,220,168,0.65)', { weight: 500 });
+  label(ctx, '无 尽', cx, cy + 40, 22, 'rgba(214,208,194,0.72)', { weight: 600, tracking: 4.5 });
 }
 
 // ────────────────────────────── 路 ──────────────────────────────
@@ -550,17 +550,15 @@ function drawNode(
     ctx.fillStyle = '#FFF3D6';
     ctx.fill();
 
-    // 珠下关号
-    //
-    // 行距只有 62，关号正好落在 y+62 上。来路接近正下方时，那里站着上一关的
-    // 勾盘 —— 数字压绿圈，读起来像渲染出错。这种「竖直段」只在回头弯出现，
-    // 出现时把关号挪到珠子**侧面**（和「你在这里」签相反的一侧）。
-    const prevX = idx > 1 ? screenXOf(mapNodePos(idx - 1).x, camX) : x - 100;
-    const vertical = Math.abs(prevX - x) < 26;
-    const labelX = vertical ? x + (hereTagOnRight(x, idx, camX) ? -52 : 52) : x;
-    const labelY = vertical ? y + 12 : y + 62;
-    label(ctx, pad3(idx), labelX, labelY, 26, '#F2DCA8', {
-      weight: 700, stroke: 'rgba(14,24,21,0.75)', strokeWidth: 6,
+    // 当前关号：固定放在「你在这里」金签的对侧（与设计稿一致），
+    // 与金珠水平居中对齐，永远不会压到上一关/下一关圆盘。
+    const tagRight = hereTagOnRight(x, idx, camX);
+    const labelX = tagRight ? x - 42 : x + 42;
+    label(ctx, pad3(idx), labelX, y + 1, 26, '#F2DCA8', {
+      align: tagRight ? 'right' : 'left',
+      weight: 700,
+      stroke: 'rgba(14,24,21,0.75)',
+      strokeWidth: 6,
     });
     drawHereTag(ctx, x, y, idx, p, camX);
     return;
@@ -575,17 +573,17 @@ function drawNode(
     ctx.arc(x, y, r, 0, Math.PI * 2);
     // 里程碑的珠子是**一枚墨玉**，不是挖空的洞：
     // 原来锁着的旗关填 `skyTop`（#060B08），在卡片上读起来就是个黑洞。
-    ctx.fillStyle = mixHex(p.skyTop, p.gate, 0.5);
+    ctx.fillStyle = mixHex(p.skyTop, p.gate, 0.55);
     ctx.fill();
     ctx.save();
     ctx.setLineDash([6, 6]);
-    ctx.strokeStyle = alpha(p.gold, 0.45);
+    ctx.strokeStyle = alpha(p.gold, 0.58);
     ctx.lineWidth = 2.6;
     ctx.stroke();
     ctx.restore();
 
-    // 盘内关号：r=17/20 的盘心，三位数 13px 刚好刻得下
-    label(ctx, pad3(idx), x, y, 13, locked ? 'rgba(185,178,164,0.55)' : 'rgba(185,207,192,0.85)', {
+    // 盘内关号：提高明度与字号，远景叠在顶雾里依然清晰可读
+    label(ctx, pad3(idx), x, y, 17, locked ? 'rgba(232,226,214,0.88)' : 'rgba(224,242,230,0.96)', {
       weight: 700,
     });
     return;
@@ -647,8 +645,8 @@ function drawNode(
 function hereTagOnRight(nx: number, idx: number, camX: number, gap = 30): boolean {
   const prevX = idx > 1 ? screenXOf(mapNodePos(idx - 1).x, camX) : nx + 100;
   const wantRight = idx > 1 && prevX < nx;
-  const fitsLeft = nx - gap - 152 >= SCENE.x + 14;
-  const fitsRight = nx + gap + 152 <= SCENE.x + SCENE.w - 14;
+  const fitsLeft = nx - gap - 160 >= SCENE.x + 14;
+  const fitsRight = nx + gap + 160 <= SCENE.x + SCENE.w - 14;
   return wantRight ? fitsRight : !fitsLeft;
 }
 
@@ -667,24 +665,23 @@ function drawHereTag(
   camX: number,
   gap = 30,
 ): void {
-  const tw = 152;
-  const th = 42;
+  const tw = 160;
+  const th = 44;
   const flip = hereTagOnRight(nx, idx, camX, gap);
   const tx = flip ? nx + gap : nx - gap - tw;
-  const ty = ny - th / 2 - 4;
-  // 引线落点：随 gap 外移，始终点在珠子/大圈的外缘附近
-  const lead = gap - 14;
+  const ty = ny - th / 2;
+  // 水平细金线直连金珠外缘中点与金签内侧中点（与设计稿一致）
+  const edge = Math.max(16, gap - 10);
 
-  // 引线：签的内侧下角 → 珠子外缘
   ctx.beginPath();
   if (flip) {
-    ctx.moveTo(tx + 6, ty + th - 6);
-    ctx.lineTo(nx + lead, ny + 14);
+    ctx.moveTo(nx + edge, ny);
+    ctx.lineTo(tx, ny);
   } else {
-    ctx.moveTo(tx + tw - 6, ty + th - 6);
-    ctx.lineTo(nx - lead, ny + 14);
+    ctx.moveTo(nx - edge, ny);
+    ctx.lineTo(tx + tw, ny);
   }
-  ctx.strokeStyle = alpha(p.gold, 0.45);
+  ctx.strokeStyle = alpha(p.gold, 0.5);
   ctx.lineWidth = 2.4;
   ctx.stroke();
 
@@ -694,7 +691,7 @@ function drawHereTag(
   g.addColorStop(1, '#D4AF6A');
   ctx.fillStyle = g;
   ctx.fill();
-  label(ctx, '你在这里', tx + tw / 2, ty + th / 2, 20, '#2A2114', { weight: 700, tracking: 4 });
+  label(ctx, '你在这里', tx + tw / 2, ty + th / 2, 22, '#2A2114', { weight: 700, tracking: 3.5 });
 }
 
 // ────────────────────────────── 标题 / 图例 / 脚卡 ──────────────────────────────
@@ -724,54 +721,40 @@ function drawHeader(ctx: CanvasRenderingContext2D, st: MapViewState, first: numb
   label(
     ctx,
     `第 ${String(head).padStart(3, '0')} 关 · 星 ${totalStars} · 无尽`,
-    SCENE.x + SCENE.w - 4, 62, 22, p.inkSoft,
-    { align: 'right', weight: 500, tracking: 3.6 },
+    SCENE.x + SCENE.w - 4, 62, 24, p.inkSoft,
+    { align: 'right', weight: 500, tracking: 2.8 },
   );
 }
 
 /**
- * 图例：四项一行，键（✓ / 金珠 / ◎ / ◆）用金，说明用灰。
- *
- * 位置压在卡内底缘 24px —— 设计稿的图例是**卡的一部分**，
- * 不是卡下面的一行小字（那样会被误读成页脚）。
- *
- * 字号自适应：750 宽下四项一行本来刚好，但宋体比 Noto Serif 宽一点，
- * 写死 17 会互相压字。这里从 17 往下试到 14，取第一个排得下的。
+ * 图例：精简为单行 2 项在卡内底雾区（已过关/当前关看地图本身即懂，不再挤占空间）。
+ * 键（◎ / ◆）用金，说明用柔白，22px 正常字重（400）无衬线，清晰不糊也不挡节点。
  */
 function drawLegend(ctx: CanvasRenderingContext2D, p: MapPalette): void {
   const rewards = SKIN_LEVELS.join('/');
   const items: Array<[string, string]> = [
-    ['✓', '已过关'],
-    ['金珠', '当前关'],
     ['◎', '百关大圈 · 每 100 关'],
     ['◆', `主题奖励 ${rewards}`],
   ];
   const gold = '#F2DCA8';
   const grey = p.inkSoft;
-  const inner = SCENE.w - 56;
-  const minGap = 24;
+  const size = 22;
+  const track = 1.2;
+  const baseline = SCENE.y + SCENE.h - 32;
 
-  let size = 19;
-  let track = 1.8;
-  let widths: number[] = [];
-  for (; size >= 14; size--) {
-    track = size * 0.1;
-    widths = items.map(([k, v]) => trackedWidth(ctx, k, size, track, 600) + 8 + trackedWidth(ctx, v, size, track, 500));
-    if (widths.reduce((a, b) => a + b, 0) + minGap * (items.length - 1) <= inner) break;
-  }
+  // 左项左对齐、右项右对齐，在 662px 卡宽内留足呼吸感
+  const [lk, lv] = items[0];
+  const lx = SCENE.x + 34;
+  label(ctx, lk, lx, baseline, size, gold, { align: 'left', weight: 400, tracking: track });
+  const lkw = trackedWidth(ctx, lk, size, track, 400);
+  label(ctx, lv, lx + lkw + 10, baseline, size, grey, { align: 'left', weight: 400, tracking: track });
 
-  const total = widths.reduce((a, b) => a + b, 0);
-  const gap = (inner - total) / (items.length - 1);
-  const baseline = SCENE.y + SCENE.h - 24;
-  let x = SCENE.x + 28;
-
-  items.forEach(([k, v], i) => {
-    label(ctx, k, x, baseline, size, gold, { align: 'left', weight: 600, tracking: track });
-    label(ctx, v, x + trackedWidth(ctx, k, size, track, 600) + 8, baseline, size, grey, {
-      align: 'left', weight: 500, tracking: track,
-    });
-    x += widths[i] + gap;
-  });
+  const [rk, rv] = items[1];
+  const rkw = trackedWidth(ctx, rk, size, track, 400);
+  const rvw = trackedWidth(ctx, rv, size, track, 400);
+  const rx = SCENE.x + SCENE.w - 34 - rkw - 10 - rvw;
+  label(ctx, rk, rx, baseline, size, gold, { align: 'left', weight: 400, tracking: track });
+  label(ctx, rv, rx + rkw + 10, baseline, size, grey, { align: 'left', weight: 400, tracking: track });
 }
 
 /** 脚卡：左「下一里程碑 100 关」+ 右金色大字「还差 3 关」。整卡可点。 */
@@ -817,15 +800,15 @@ function drawFoot(ctx: CanvasRenderingContext2D, st: MapViewState, p: MapPalette
   const left = Math.max(1, next - st.currentLevel);
   const baseline = y + h / 2 + 4;
 
-  // 左：下一里程碑 100 关（数字用金，其余用 i300）
-  const tSize = 24;
-  const tTrack = 4.3;
+  // 左：下一里程碑 100 关（数字用金，其余用柔白）
+  const tSize = 26;
+  const tTrack = 3.6;
   let tx = x + 38;
-  label(ctx, '下一里程碑', tx, baseline, tSize, '#B9B2A4', { align: 'left', weight: 500, tracking: tTrack });
+  label(ctx, '下一里程碑', tx, baseline, tSize, '#D4CEC0', { align: 'left', weight: 500, tracking: tTrack });
   tx += trackedWidth(ctx, '下一里程碑', tSize, tTrack, 500) + 10;
   label(ctx, String(next).padStart(3, '0'), tx, baseline, tSize, '#F2DCA8', { align: 'left', weight: 600, tracking: tTrack });
   tx += trackedWidth(ctx, String(next).padStart(3, '0'), tSize, tTrack, 600) + 10;
-  label(ctx, '关', tx, baseline, tSize, '#B9B2A4', { align: 'left', weight: 500, tracking: tTrack });
+  label(ctx, '关', tx, baseline, tSize, '#D4CEC0', { align: 'left', weight: 500, tracking: tTrack });
 
   // 右：还差 N 关
   label(ctx, `还差 ${left} 关`, x + w - 38, baseline + 2, 38, p.gold, {
@@ -880,22 +863,22 @@ function drawHomePill(ctx: CanvasRenderingContext2D, st: MapViewState, p: MapPal
   const off = screenYOf(nodeY(st.currentLevel), st.scrollY);
   if (off > ROUTE_TOP + 40 && off < VIEW_BOTTOM - 40) return null;
 
-  const w = 176;
-  const h = 46;
+  const w = 186;
+  const h = 50;
   const btn: Button = {
     x: SCENE.x + (SCENE.w - w) / 2,
-    y: SCENE.y + SCENE.h - 96,
+    y: SCENE.y + SCENE.h - 134,
     w, h,
     label: '回到当前',
     kind: 'ghost',
     id: 'mapHome',
   };
-  glass(ctx, btn.x, btn.y, w, h, 23, p);
+  glass(ctx, btn.x, btn.y, w, h, 25, p);
   ctx.beginPath();
   ctx.arc(btn.x + 34, btn.y + h / 2, 5, 0, Math.PI * 2);
   ctx.fillStyle = p.gold;
   ctx.fill();
-  label(ctx, '回到当前', btn.x + w / 2 + 12, btn.y + h / 2, 20, p.inkSoft, { weight: 500, tracking: 3 });
+  label(ctx, '回到当前', btn.x + w / 2 + 12, btn.y + h / 2, 22, p.inkSoft, { weight: 600, tracking: 2.5 });
   return btn;
 }
 

@@ -14,7 +14,7 @@ import { drawCoverTrail } from './render/coverTrail';
 import { Fx } from './render/fx';
 import { audio } from './render/audio';
 import { SKINS, skinById } from './render/skins';
-import { drawSkinsPage, pickThemeChip, pickSkinChip, themeIdAt, isThemeOwned, isSkinOwned, ownedSkinCount, unlockedThemeCount, shelfCount, stepThemeScroll, stepSkinScroll, clampShelfScroll, clampSkinScroll, type SkinsPageState } from './ui/skins';
+import { drawSkinsPage, pickThemeChip, themeIdAt, isThemeOwned, unlockedThemeCount, shelfCount, stepThemeScroll, stepSkinScroll, clampShelfScroll, clampSkinScroll, type SkinsPageState } from './ui/skins';
 import { themeById, applyThemeUnlocks } from './render/themes';
 import { enterTotalMs, enterTempo, enterSettleDelays } from './render/themes/kit';
 import { cellType, CoverCell } from './core/cover/v3/types';
@@ -39,7 +39,7 @@ import { drawTutorialResult } from './ui/tutorialResult';
 import { drawMechCard } from './ui/mechCard';
 import { drawFeedback, feedbackCardRect } from './ui/feedback';
 import { drawSharePanel, type SharePanelState } from './ui/sharePanel';
-import { drawNav, pickNavTab, type NavTab } from './ui/nav';
+import { drawNav, navBarBounds, pickNavTab, type NavTab } from './ui/nav';
 import { LOBBY_THEME } from './ui/theme';
 import { drawWallWipe, WIPE_MS } from './ui/wipe';
 import { CLAY, CLAY_UI, clayBlock, clayText } from './ui/clay';
@@ -763,7 +763,7 @@ const backHomeBtnFull: Button = {
 const LEGEND_META: Array<{ type: number; kind: 'arrow' | 'star' | 'key' | 'gate' | 'portal' | 'ice' | 'rock'; label: string; bg: string; ink: string }> = [
   { type: 2, kind: 'rock', label: '墨石', bg: '#16211C', ink: 'rgba(158,186,168,0.92)' },
   { type: 3, kind: 'arrow', label: '单向门', bg: '#26333B', ink: '#F2DCA8' },
-  { type: 4, kind: 'star', label: '星屑 序', bg: '#B89045', ink: '#2A2114' },
+  { type: 4, kind: 'star', label: '星屑', bg: '#B89045', ink: '#2A2114' },
   { type: 5, kind: 'key', label: '钥匙', bg: '#A07E3C', ink: '#2A2114' },
   { type: 6, kind: 'gate', label: '门', bg: '#26333B', ink: 'rgba(240,235,220,0.8)' },
   { type: 7, kind: 'portal', label: '传送门', bg: '#5C5192', ink: 'rgba(240,235,255,0.85)' },
@@ -917,6 +917,9 @@ async function loadGlobalRank(offset = 0): Promise<void> {
   }
 }
 
+let lastRejectFeedbackAt = 0;
+let lastStepVibeAt = 0;
+
 session.on((e) => {
   if (e.type === 'won') {
     // 通关是一段**有先后**的演出，不是一堆同时触发的效果：
@@ -947,22 +950,34 @@ session.on((e) => {
     else if (challenge) void onChallengeWin(e.steps, e.timeMs, e.path);
     else void onWin(e.steps, e.timeMs, e.path);
   }
-  if (e.type === 'break') { audio.break(); vibeAt('trail'); }
+  if (e.type === 'break') {
+    const t = Date.now();
+    if (t - lastRejectFeedbackAt >= 220) {
+      lastRejectFeedbackAt = t;
+      audio.break();
+      vibeAt('trail');
+    }
+  }
   if (e.type === 'blocked') {
-    // 点石头 / 没钥匙开门 / 逆着单向门走：**必须给一下**。
-    // 早先这里什么都不做，玩家点上去一片死寂，只会以为"点了没反应"——
-    // 而这一格其实明确地拒绝了他。
-    shakeCell = e.idx;
-    shakeAt = Date.now();
-    audio.blocked();
-    vibeAt('trail');
+    // 点石头 / 没钥匙开门 / 逆着单向门走：**必须给一下**，但加 220ms 冷却防连续狂抖与机枪震动。
+    const t = Date.now();
+    if (t - lastRejectFeedbackAt >= 220) {
+      lastRejectFeedbackAt = t;
+      shakeCell = e.idx;
+      shakeAt = t;
+      audio.blocked();
+      vibeAt('trail');
+    }
   }
   if (e.type === 'moved') {
     audio.light();
     pressCell = e.idx;
     pressAt = Date.now();
-    // 落子：这一下是**手底下有东西**，不是"振动提示"
-    vibeAt('step');
+    // 落子：这一下是**手底下有东西**，快拖时 45ms 节流避免马达连成一片嗡响
+    if (pressAt - lastStepVibeAt >= 45) {
+      lastStepVibeAt = pressAt;
+      vibeAt('step');
+    }
     // 这一格刚刚"铺上颜料"：落子动效 + 沥金从上一格堆过来
     dropAt.set(e.idx, pressAt);
     trailAt = pressAt;
@@ -1967,27 +1982,7 @@ function equipSelectedTheme() {
   reportEvent('theme_equip', { theme_id: id || 'classic' });
 }
 
-/**
- * 装备一套棋子皮肤。
- *
- * 未拥有的直接忽略 —— 界面不给按钮，但"画"和"点"是两条路径，
- * 防守要放在动作侧（和 `equipSelectedTheme` 同一条规矩）。
- */
-function equipSkinAt(index: number) {
-  const skin = SKINS[index];
-  if (!skin) return;
-  if (!isSkinOwned(skinsPage, skin)) return;
-  if (progress.current.currentSkin === skin.id) return;
-
-  progress.equipSkin(skin.id);
-  skinsPage.equipped = skin.id;
-  skinsPage.selected = skin.id;
-  audio.tap();
-  vibeAt('tap');
-  reportEvent('skin_equip', { skin_id: skin.id, skin_tier: skin.tier });
-}
-
-/** 激励视频额度用完的统一提示（主题 / 皮肤两条路共用）。 */
+/** 激励视频额度用完的统一提示。 */
 function rewardedQuotaBlocked(): boolean {
   if (ads.rewardedQuotaLeft() > 0) return false;
   showToast('今天的激励视频次数用完了，明天再来');
@@ -2027,30 +2022,6 @@ async function unlockThemeByAd(): Promise<void> {
   showToast('已解锁，点「使用」换上');
 }
 
-/** 看广告解锁一套棋子皮肤（同一条「广告 → 服务端 → 本地」顺序）。 */
-async function unlockSkinByAd(index: number): Promise<void> {
-  const skin = SKINS[index];
-  if (!skin || skin.unlockType !== 'ad' || isSkinOwned(skinsPage, skin)) return;
-  if (rewardedQuotaBlocked()) return;
-
-  const ok = await ads.showRewarded('skin_unlock');
-  if (!ok) return;
-
-  try {
-    await unlockReward('skin', skin.id);
-  } catch (e) {
-    console.warn('[skin] 解锁上报失败', e);
-    showToast('网络不通，解锁没保存，稍后再试一次', 3000);
-    return;
-  }
-
-  progress.unlockSkin(skin.id);
-  syncSkinsPage();
-  audio.unlock();
-  reportEvent('skin_unlock', { skin_id: skin.id, via_ad: true });
-  showToast(`已解锁「${skin.name}」，点一下就能换上`);
-}
-
 /**
  * 「我的 → 昵称头像」：拉起平台授权，拿到后落库。
  *
@@ -2072,7 +2043,12 @@ async function editProfile(): Promise<void> {
   }
   const info = await platform.profile.request();
   if (!info) {
-    showToast('没拿到昵称头像，可以再点一次', 2400);
+    const reason = platform.profile.lastFailReason?.() ?? '';
+    if (reason === 'privacy_undeclared') {
+      showToast('请先在微信后台配置「用户隐私保护指引」', 3000);
+    } else {
+      showToast('没拿到昵称头像，可以再点一次', 2400);
+    }
     return;
   }
 
@@ -2785,9 +2761,11 @@ function onDown(clientX: number, clientY: number) {
     return;
   }
 
-  // ── 大厅体系：先判导航栏（导航栏压在所有页面内容之上）──
+  // ── 大厅体系：先判导航栏（导航栏压在所有页面内容之上，命中区同步贴合全面屏底边）──
   if (isNavPhase(phase)) {
-    const tab = pickNavTab(d.x, d.y);
+    const box = visibleDesignBox();
+    const { top, bottom } = navBarBounds(box.y + box.h);
+    const tab = pickNavTab(d.x, d.y, top, bottom);
     if (tab) { pressedBtn = 'nav:' + tab; return; }
   }
 
@@ -2861,16 +2839,12 @@ function onDown(clientX: number, clientY: number) {
 
     // 货架：按下记起点，抬手时若没移动才算「选中」。
     // 只在大卡以下才起拖 —— 在大卡上滑动不该把货架推走。
-    const isSkins = (skinsPage.tab ?? 'themes') === 'skins';
-    const scroll = isSkins ? (skinsPage.skinScroll ?? 0) : (skinsPage.themeScroll ?? 0);
-    const chip = isSkins
-      ? pickSkinChip(d.x, d.y, scroll)
-      : pickThemeChip(d.x, d.y, scroll);
-    if (isSkins) skinsPage.skinFling = 0;
-    else skinsPage.themeFling = 0;
+    const scroll = skinsPage.themeScroll ?? 0;
+    const chip = pickThemeChip(d.x, d.y, scroll);
+    skinsPage.themeFling = 0;
 
     shelfDragStart = {
-      kind: isSkins ? 'skin' : 'theme',
+      kind: 'theme',
       y: d.y,
       scroll,
       moved: false,
@@ -2883,7 +2857,7 @@ function onDown(clientX: number, clientY: number) {
       shelfDragStart = null;
       return;
     }
-    pressedBtn = (isSkins ? 'skin:' : 'shelf:') + chip;
+    pressedBtn = 'shelf:' + chip;
     return;
   }
   if (phase === 'result') {
@@ -3311,15 +3285,6 @@ function onUp() {
     }
     else if (id === 'back') { phase = 'home'; ads.hideBanner(); }
     else if (id === 'equipTheme') equipSelectedTheme();
-    else if (id === 'themeTab') { skinsPage.tab = 'themes'; skinsPage.themeFling = 0; audio.tap(); }
-    else if (id === 'skinTab') {
-      skinsPage.tab = 'skins';
-      skinsPage.skinFling = 0;
-      audio.tap();
-      reportEvent('skin_page_view', { owned: ownedSkinCount(skinsPage), total: SKINS.length });
-    }
-    else if (id.startsWith('skin:')) equipSkinAt(parseInt(id.slice(5), 10));
-    else if (id.startsWith('skinAd:')) void unlockSkinByAd(parseInt(id.slice(7), 10));
     else if (id === 'unlockThemeAd') void unlockThemeByAd();
     return;
   }
@@ -3816,7 +3781,8 @@ function renderFrame(now: number, dt: number): void {
 
   // ── 底部导航 ──
   if (isNavPhase(phase)) {
-    drawNav(ctx, navTabOf(phase), now, themeById(progress.current.currentTheme)?.chrome);
+    const box = visibleDesignBox();
+    drawNav(ctx, navTabOf(phase), now, themeById(progress.current.currentTheme)?.chrome, box.y + box.h);
   }
 
   // ── 战绩弹层（模态，压在底栏之上）──

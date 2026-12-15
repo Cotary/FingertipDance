@@ -45,14 +45,29 @@ export interface NavHit {
   h: number;
 }
 
+/**
+ * 全面屏底部贴合几何：
+ * - 标准 16:9（`screenBottom <= DESIGN_H`）时完全退回 `top = NAV_TOP`、`bottom = DESIGN_H`；
+ * - 全面屏（如 iPhone 19.5:9）有底部多余留白时，将底栏下沉贴紧底部 Home 指示条安全区，
+ *   并把墨条背景一直铺到真实屏幕底边，消除「Tab 栏悬空一大截」的割裂感。
+ */
+export function navBarBounds(screenBottom: number = DESIGN_H): { top: number; bottom: number } {
+  const extra = Math.max(0, screenBottom - DESIGN_H);
+  if (extra <= 2) return { top: NAV_TOP, bottom: DESIGN_H };
+  const safeBottom = Math.min(34, extra * 0.28);
+  const top = Math.max(NAV_TOP, screenBottom - NAV_H - safeBottom);
+  return { top, bottom: screenBottom };
+}
+
 /** 计算所有页签的命中矩形。 */
-export function navHitAreas(): NavHit[] {
+export function navHitAreas(top: number = NAV_TOP, bottom: number = top + NAV_H): NavHit[] {
+  const h = Math.max(NAV_H, bottom - top);
   return NAV_TABS.map((tab, i) => ({
     tab,
     x: i * NAV_ITEM_W,
-    y: NAV_TOP,
+    y: top,
     w: NAV_ITEM_W,
-    h: NAV_H,
+    h,
   }));
 }
 
@@ -60,8 +75,8 @@ export function navHitAreas(): NavHit[] {
  * 判断点击落在哪个页签上。
  * @returns 页签名，没命中返回 null
  */
-export function pickNavTab(x: number, y: number): NavTab | null {
-  for (const h of navHitAreas()) {
+export function pickNavTab(x: number, y: number, top: number = NAV_TOP, bottom: number = top + NAV_H): NavTab | null {
+  for (const h of navHitAreas(top, bottom)) {
     if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) return h.tab;
   }
   return null;
@@ -72,49 +87,53 @@ export function pickNavTab(x: number, y: number): NavTab | null {
  * @param active 当前页签
  * @param now 当前时间戳（ms），用于图标动画
  * @param _chrome 保留参数：定稿底栏不再跟随主题换色（chrome 只换棋盘）
+ * @param screenBottom 真实屏幕底边在设计坐标系中的 y（用于全面屏贴底延展）
  */
 export function drawNav(
   ctx: CanvasRenderingContext2D,
   active: NavTab,
   now: number,
   _chrome?: ThemeChrome,
+  screenBottom: number = DESIGN_H,
 ): void {
+  const { top, bottom } = navBarBounds(screenBottom);
   // 内容滚到栏下的渐隐：栏是「浮」在内容上的，所以影子朝上
-  const fade = ctx.createLinearGradient(0, NAV_TOP - 36, 0, NAV_TOP);
+  const fade = ctx.createLinearGradient(0, top - 36, 0, top);
   fade.addColorStop(0, 'rgba(6,10,8,0)');
   fade.addColorStop(1, 'rgba(6,10,8,0.55)');
   ctx.fillStyle = fade;
-  ctx.fillRect(0, NAV_TOP - 36, DESIGN_W, 36);
+  ctx.fillRect(0, top - 36, DESIGN_W, 36);
 
-  // 墨条：半透，让地面极缓的明暗还能透上来一点（纯色会像贴了一条胶带）
-  ctx.fillStyle = 'rgba(10,16,13,0.82)';
-  ctx.fillRect(0, NAV_TOP, DESIGN_W, NAV_H);
+  // 墨条：半透，一直铺到真实屏幕最底端（含全面屏 Home 指示条区域）
+  ctx.fillStyle = 'rgba(10,16,13,0.86)';
+  ctx.fillRect(0, top, DESIGN_W, Math.max(NAV_H, bottom - top));
 
   // 顶部发丝金线（1 CSS → 2）
   ctx.fillStyle = 'rgba(212,175,106,0.14)';
-  ctx.fillRect(0, NAV_TOP, DESIGN_W, 2);
+  ctx.fillRect(0, top, DESIGN_W, 2);
 
-  navHitAreas().forEach((h, i) => {
+  navHitAreas(top, bottom).forEach((h, i) => {
     const cx = h.x + h.w / 2;
     const on = h.tab === active;
-    const color = on ? '#F2DCA8' : '#9DA59D';
+    const color = on ? '#F2DCA8' : '#A8B2AA';
 
     // 未选中项略收一点亮度，既突出当前页签，又保持五个图标与名称清晰易读
     ctx.save();
-    if (!on) ctx.globalAlpha = 0.94;
-    drawNavIcon(ctx, h.tab, cx, NAV_TOP + 40, color, on, now + i * 140);
+    if (!on) ctx.globalAlpha = 0.95;
+    drawNavIcon(ctx, h.tab, cx, top + 38, color, on, now + i * 140);
     ctx.restore();
 
     const label = NAV_LABELS[h.tab];
+    const weight = on ? 700 : 400;
     trackedText(
       ctx,
       label,
-      cx - trackedWidth(ctx, label, 21, 3.6, on ? 600 : 500) / 2,
-      NAV_TOP + 98,
-      21,
+      cx - trackedWidth(ctx, label, 24, 2.4, weight) / 2,
+      top + 98,
+      24,
       color,
-      3.6,
-      on ? 600 : 500,
+      2.4,
+      weight,
     );
   });
 }

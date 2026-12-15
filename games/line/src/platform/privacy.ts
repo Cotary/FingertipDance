@@ -143,38 +143,163 @@ export function installPrivacyWatcher(): void {
  *
  * 都拿不到就返回 `null` —— 调用方保持首字圆球，不要当成错误。
  */
+let lastReason: 'privacy_undeclared' | 'cancelled' | 'unsupported' | '' = '';
+
+function classifyFail(err: any): 'privacy_undeclared' | 'cancelled' | 'other' {
+  const msg = String(err?.errMsg ?? '').toLowerCase();
+  const errno = Number(err?.errno ?? 0);
+  if (msg.includes('privacy') || errno === 104 || errno === 112 || errno === 103) {
+    return 'privacy_undeclared';
+  }
+  if (msg.includes('cancel') || msg.includes('deny') || msg.includes('refuse')) {
+    return 'cancelled';
+  }
+  return 'other';
+}
+
+/** 微信基础库 3.x 标准方案：弹出居中原生 UserInfoButton，点击或点空白处立即销毁。 */
+function requestViaUserInfoButton(
+  resolve: (v: { nickname: string; avatar: string } | null) => void,
+): void {
+  try {
+    const sys = wx.getSystemInfoSync?.() ?? { windowWidth: 375, windowHeight: 667 };
+    const bw = 236;
+    const bh = 48;
+    const left = Math.round((sys.windowWidth - bw) / 2);
+    const top = Math.round(sys.windowHeight * 0.48);
+
+    const btn = wx.createUserInfoButton({
+      type: 'text',
+      text: '点击同步微信头像与昵称',
+      style: {
+        left,
+        top,
+        width: bw,
+        height: bh,
+        lineHeight: bh,
+        backgroundColor: '#D4AF6A',
+        color: '#2A2114',
+        textAlign: 'center',
+        fontSize: 15,
+        borderRadius: 24,
+      },
+    });
+
+    let settled = false;
+    const onOutsideTouch = (e: any) => {
+      const t = e?.touches?.[0] ?? e?.changedTouches?.[0];
+      if (!t) return;
+      const x = Number(t.clientX ?? t.pageX ?? -1);
+      const y = Number(t.clientY ?? t.pageY ?? -1);
+      if (x >= left && x <= left + bw && y >= top && y <= top + bh) return;
+      done(null, 'cancelled');
+    };
+
+    const done = (
+      val: { nickname: string; avatar: string } | null,
+      reason: 'privacy_undeclared' | 'cancelled' | '' = '',
+    ) => {
+      if (settled) return;
+      settled = true;
+      lastReason = reason;
+      try { btn?.destroy?.(); } catch { /* noop */ }
+      try { wx.offTouchStart?.(onOutsideTouch); } catch { /* noop */ }
+      resolve(val);
+    };
+
+    setTimeout(() => {
+      try { wx.onTouchStart?.(onOutsideTouch); } catch { /* noop */ }
+    }, 60);
+
+    btn.onTap((res: any) => {
+      const nickname = String(res?.userInfo?.nickName ?? '').trim();
+      const avatar = String(res?.userInfo?.avatarUrl ?? '').trim();
+      if (nickname || avatar) {
+        done({ nickname, avatar }, '');
+        return;
+      }
+      console.warn('[profile] UserInfoButton 未拿到资料:', res);
+      const kind = classifyFail(res);
+      done(null, kind === 'privacy_undeclared' ? 'privacy_undeclared' : 'cancelled');
+    });
+  } catch (e) {
+    console.warn('[profile] createUserInfoButton 异常:', e);
+    lastReason = 'unsupported';
+    resolve(null);
+  }
+}
+
 export const wechatProfile: PlatformProfile = {
+  lastFailReason() {
+    return lastReason;
+  },
+
   request(): Promise<{ nickname: string; avatar: string } | null> {
+    lastReason = '';
     return new Promise((resolve) => {
       if (typeof wx === 'undefined') {
+        lastReason = 'unsupported';
         resolve(null);
         return;
       }
 
-      const pick = (info: any) => {
+      const pick = (info: any, allowButtonFallback: boolean) => {
         const nickname = String(info?.nickName ?? info?.nickname ?? '').trim();
         const avatar = String(info?.avatarUrl ?? info?.avatar ?? '').trim();
+        // 基础库 2.27.1+ 对 getUserProfile 可能降级返回匿名「微信用户」：若有原生 UserInfoButton 则继续走原生按钮
+        if (allowButtonFallback && nickname === '微信用户' && typeof wx.createUserInfoButton === 'function') {
+          requestViaUserInfoButton(resolve);
+          return;
+        }
         // 空昵称 + 空头像 = 用户拒绝或拿到匿名数据，一律当"没拿到"
-        if (!nickname && !avatar) resolve(null);
-        else resolve({ nickname, avatar });
+        if (!nickname && !avatar) {
+          lastReason = 'cancelled';
+          resolve(null);
+        } else {
+          lastReason = '';
+          resolve({ nickname, avatar });
+        }
       };
 
       if (typeof wx.getUserProfile === 'function') {
         wx.getUserProfile({
           desc: '用于在排行榜和好友榜显示你的昵称与头像',
-          success: (res: any) => pick(res?.userInfo),
-          fail: () => resolve(null),
+          success: (res: any) => pick(res?.userInfo, true),
+          fail: (err: any) => {
+            console.warn('[profile] getUserProfile fail:', err);
+            const kind = classifyFail(err);
+            if (kind === 'privacy_undeclared') {
+              lastReason = 'privacy_undeclared';
+              resolve(null);
+              return;
+            }
+            if (kind === 'other' && typeof wx.createUserInfoButton === 'function') {
+              requestViaUserInfoButton(resolve);
+              return;
+            }
+            lastReason = 'cancelled';
+            resolve(null);
+          },
         });
+        return;
+      }
+      if (typeof wx.createUserInfoButton === 'function') {
+        requestViaUserInfoButton(resolve);
         return;
       }
       if (typeof wx.getUserInfo === 'function') {
         wx.getUserInfo({
           withCredentials: false,
-          success: (res: any) => pick(res?.userInfo),
-          fail: () => resolve(null),
+          success: (res: any) => pick(res?.userInfo, false),
+          fail: (err: any) => {
+            console.warn('[profile] getUserInfo fail:', err);
+            lastReason = classifyFail(err) === 'privacy_undeclared' ? 'privacy_undeclared' : 'cancelled';
+            resolve(null);
+          },
         });
         return;
       }
+      lastReason = 'unsupported';
       resolve(null);
     });
   },

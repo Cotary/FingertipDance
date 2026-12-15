@@ -59,12 +59,12 @@ export function drawProfilePrompt(ctx: CanvasRenderingContext2D, top: number): B
   ctx.stroke();
 
   const text = '设个头像昵称，好友才知道是谁在挑战';
-  trackedText(ctx, text, x + 26, y + 51, 21, P.muted, 1, 500);
+  trackedText(ctx, text, x + 26, y + 52, 23, P.muted, 0.6, 500);
 
   const action = '去设置';
-  const aw = trackedWidth(ctx, action, 21, 2, 600);
+  const aw = trackedWidth(ctx, action, 23, 1.6, 600);
   const ax = x + w - aw - 26;
-  trackedText(ctx, action, ax, y + 51, 21, P.gold, 2, 600);
+  trackedText(ctx, action, ax, y + 52, 23, P.gold, 1.6, 600);
 
   // 只在"去设置"那几个字上响应，整条不点也能划走（不拦手势）
   return [{

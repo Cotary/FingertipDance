@@ -99,7 +99,7 @@ const STAR: MapPalette = {
   panel: 'rgba(8,12,22,0.78)',
   panelEdge: 'rgba(232,182,103,0.42)',
   ink: '#FFF4DE',
-  inkSoft: 'rgba(228,214,188,0.66)',
+  inkSoft: 'rgba(236,226,206,0.86)',
   world: WORLD_BASE,
 };
 
@@ -204,7 +204,7 @@ const OVERRIDES: Record<string, Partial<MapPalette>> = {
     panel: 'rgba(8,14,11,0.86)',
     panelEdge: 'rgba(212,175,106,0.30)',
     ink: '#EDE7DA',
-    inkSoft: 'rgba(197,191,175,0.64)',
+    inkSoft: 'rgba(220,216,204,0.88)',
     // 世界色往青白瓷混，不往金混 —— 金路旁边站一排脏球就毁了
     worldTo: '#C2D2C4',
     worldK: 0.42,

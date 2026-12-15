@@ -71,11 +71,10 @@ const CHROME: ThemeChrome = {
   pill: '#16241D', pillInk: '#EDE7DA',
   // 主按钮是全 UI 唯一的金（与盘面光迹同源）
   primary: '#C9A227', primaryInk: '#2A2114',
-  ghost: '#22382E', ghostInk: '#C5BFAF',
-  ink: '#EDE7DA', inkSoft: 'rgba(197,191,175,0.72)',
-  // 微文案另给一档：#7A7468 就是设计稿的 --i500。
-  // 底注 / 图例名用 inkSoft 会亮到和读数抢眼 —— 那两行是"注"，该退到背景里
-  inkDim: '#7A7468',
+  ghost: '#22382E', ghostInk: '#E0EAE3',
+  ink: '#EDE7DA', inkSoft: 'rgba(214,224,216,0.85)',
+  // 微文案色阶：保持青瓷暗底的低调温润，但对比度拉到 ~5.3:1 确保模拟器和真机都清晰不发虚
+  inkDim: '#A8B2AA',
   groove: 'rgba(10,18,14,0.55)', fill: '#D4AF6A',
 };
 

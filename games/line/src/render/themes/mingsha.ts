@@ -79,8 +79,8 @@ const CHROME: ThemeChrome = {
   // 盘下的背景化在一起，按钮的边就只剩那根 0.3 的发丝线
   ghost: '#E2CFA8', ghostInk: '#4A3620',
   ink: '#4A3620',
-  inkSoft: 'rgba(74,54,32,0.74)',
-  inkDim: 'rgba(90,64,36,0.62)',
+  inkSoft: 'rgba(74,54,32,0.82)',
+  inkDim: 'rgba(78,52,26,0.80)',
   inkStrong: '#7A3A18',
   groove: 'rgba(120,86,44,0.26)',
   // 进度填充用土红：盘面上的金已经很多了，进度条再金一次就是"到处都是金"

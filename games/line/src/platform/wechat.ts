@@ -171,8 +171,8 @@ export const wechatPlatform: Platform = {
     const width = sys.windowWidth;
     const height = sys.windowHeight;
     const canvas = wx.createCanvas();
-    canvas.width = Math.floor(width * dpr);
-    canvas.height = Math.floor(height * dpr);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
     return { canvas, width, height, dpr };
   },
 
@@ -188,8 +188,8 @@ export const wechatPlatform: Platform = {
     const width = sys.windowWidth;
     const height = sys.windowHeight;
     const canvas = wx.getCanvas ? wx.getCanvas() : wx.createCanvas();
-    canvas.width = Math.floor(width * dpr);
-    canvas.height = Math.floor(height * dpr);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
     return { canvas, width, height, dpr };
   },
 

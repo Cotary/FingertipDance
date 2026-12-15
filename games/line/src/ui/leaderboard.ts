@@ -470,16 +470,16 @@ function drawPodium(ctx: CanvasRenderingContext2D, rows: Row[], myRank: number):
       ctx,
       me ? `${row.name}（你）` : row.name,
       ar * 2 + 20,
-      21,
-      3.36,
+      23,
+      2.6,
       me ? 600 : 500,
     );
-    const nw = trackedWidth(ctx, nm, 21, 3.36, me ? 600 : 500);
-    trackedText(ctx, nm, cx - nw / 2, avaBottom + 36, 21, me ? R.goldHi : R.inkDim, 3.36, me ? 600 : 500);
+    const nw = trackedWidth(ctx, nm, 23, 2.6, me ? 600 : 500);
+    trackedText(ctx, nm, cx - nw / 2, avaBottom + 36, 23, me ? R.goldHi : R.inkDim, 2.6, me ? 600 : 500);
 
     const sc = `${row.level} 关`;
-    const sw = trackedWidth(ctx, sc, 21, 1.76, 500);
-    trackedText(ctx, sc, cx - sw / 2, avaBottom + 66, 21, R.gold, 1.76, 500);
+    const sw = trackedWidth(ctx, sc, 23, 1.6, 600);
+    trackedText(ctx, sc, cx - sw / 2, avaBottom + 67, 23, R.gold, 1.6, 600);
   }
 }
 
@@ -552,7 +552,7 @@ function drawRow(ctx: CanvasRenderingContext2D, row: Row, y: number, myRank: num
   // 名字 + 副行
   const nm = fitText(ctx, me ? `${row.name}（你）` : row.name, M.nameW, 24, 3.84, me ? 600 : 500);
   trackedText(ctx, nm, M.nameX, cy - 6, 24, me ? R.goldHi : R.ink, 3.84, me ? 600 : 500);
-  trackedText(ctx, `用时 ${row.mins} 分`, M.nameX, cy + 27, 20, R.muted, 2.4, 500);
+  trackedText(ctx, `用时 ${row.mins} 分`, M.nameX, cy + 27, 22, R.muted, 2.0, 500);
 
   // 分数（金色衬线，紧跟名字块 —— 见文件头）
   trackedText(ctx, `${row.level} 关`, M.scoreX, cy + 8, 26, R.goldHi, 1.3, 500);

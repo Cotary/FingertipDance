@@ -282,6 +282,8 @@ export interface PlatformPrivacy {
 export interface PlatformProfile {
   /** 拉起授权并返回资料；用户拒绝 / 不支持时返回 `null`。 */
   request(): Promise<{ nickname: string; avatar: string } | null>;
+  /** 最近一次失败原因，用于区分「玩家取消」与「后台隐私指引尚未配置生效」。 */
+  lastFailReason?(): 'privacy_undeclared' | 'cancelled' | 'unsupported' | '';
 }
 
 /**
