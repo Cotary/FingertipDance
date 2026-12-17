@@ -39,7 +39,8 @@ describe('启动页', () => {
     const { ctx, rec } = recorder();
     drawBootSplash(ctx, 0);
     const joined = rec.texts.map((t) => t.text).join('');
-    expect(joined).toContain('秘');
+    expect(joined).toContain('指');
+    expect(joined).toContain('线');
     expect(joined).toContain('正在准备');
   });
 

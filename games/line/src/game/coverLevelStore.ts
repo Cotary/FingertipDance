@@ -72,21 +72,23 @@ export class CoverLevelStore {
    * 内容必然相同，覆盖只是白花一次网络与内存。
    */
   async init(serverVersion: string): Promise<void> {
-    // 1) 内置表
+    // 1) 内置表（2000 关全量内置）
     this.version = BUILTIN.version;
     for (const lv of BUILTIN.levels) this.levels.set(lv.idx, lv);
 
-    // 2) 服务端覆盖（失败就用内置表）
+    // 2) `/api/config` 已返回一致版本号（或未拉到配置）时直接使用内置表，
+    //    不再额外发 `GET /api/levels-v3?from=1&count=1`。
+    if (!serverVersion || serverVersion === BUILTIN.version) {
+      return;
+    }
+
+    // 3) 服务端版本号更新时才探版本并增量覆盖（失败仍用内置表）
     try {
-      // 2a) 先探版本号 —— 一致就不用下载整表
       const remoteVersion = await fetchCoverTableVersion();
       if (remoteVersion && remoteVersion === BUILTIN.version) {
-        // 内容一致，什么都不用做
-        if (serverVersion) this.version = serverVersion;
         return;
       }
 
-      // 2b) 版本不一致 → 分批拉全量并覆盖
       const fresh = await this.fetchAllFromServer();
       if (fresh.size > 0) {
         for (const [idx, lv] of fresh) this.levels.set(idx, lv);

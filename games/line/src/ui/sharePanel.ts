@@ -354,7 +354,7 @@ function drawPosterMini(
 
   ctx.fillStyle = P.c050;
   ctx.font = `700 17px ${SERIF_FONT}`;
-  ctx.fillText('秘色 · 天青', x + w / 2, y + 60);
+  ctx.fillText('指尖一线', x + w / 2, y + 60);
 
   // 大关号
   const lv = String(st.levelIdx).padStart(3, '0');

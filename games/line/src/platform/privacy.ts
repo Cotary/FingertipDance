@@ -19,8 +19,8 @@ declare const wx: any;
  * 能弹出授权框的那些版本 —— 弹不出来的时候，平台自己也不会校验你。
  */
 
-/** 一次隐私授权最多等这么久（毫秒）。超时按「未完成」处理，让调用方去提示。 */
-const AUTHORIZE_TIMEOUT_MS = 60_000;
+/** 一次隐私授权最多等这么久（毫秒）。超时按「未完成」处理，避免首次冷启动卡死。 */
+const AUTHORIZE_TIMEOUT_MS = 10_000;
 
 /** 微信隐私授权实现。 */
 export const wechatPrivacy: PlatformPrivacy = {

@@ -30,7 +30,7 @@ import type { DesignBox, ThemeChrome } from './types';
 import { fillGrain } from '../grain';
 import type { GlyphDecor, GlyphPalette, GlyphShapes } from './glyphs';
 import type { LegendKind, LegendMark } from './types';
-import { arcPts, composeTheme, portalEntrance, truncatePts, type CellGeom, type Pt } from './kit';
+import { arcPts, composeTheme, portalEntrance, type CellGeom, type Pt } from './kit';
 import { createOffscreenCanvas } from '../../platform/offscreen';
 
 // ────────────────────────────── 色板 ──────────────────────────────
@@ -1008,7 +1008,7 @@ const GLAZE_PALE: Glaze = {
   insetHi: INSET_HI_PALE,
   insetLo: INSET_LO_PALE,
   rim: { line: 'rgba(255,255,255,0.10)' },
-  crack: 0.42,
+  crack: 0.85,
 };
 
 /**
@@ -1033,7 +1033,7 @@ const GLAZE_DEEP: Glaze = {
   insetHi: 'rgba(255,255,255,0.15)',
   insetLo: 'rgba(0,0,0,0.52)',
   rim: { line: 'rgba(212,175,106,0.28)', glow: 'rgba(212,175,106,0.14)' },
-  crack: 0.34,
+  crack: 0.90,
 };
 
 /**
@@ -1638,6 +1638,20 @@ function drawTile(
     roundRect(ctx, x + bevel * 0.5, y + bevel * 0.5, s - bevel, s - bevel, Math.max(1, r - bevel * 0.5));
     ctx.strokeStyle = bev;
     ctx.lineWidth = bevel;
+    ctx.stroke();
+
+    // 釉面上唇细亮线（设计稿 inset 0 1px 0）：给瓷片顶沿一道湿润玉光，增强浮雕立体感
+    const lipA = g.insetHi ? 0.42 : 0.18;
+    const lipG = ctx.createLinearGradient(x + r, y, x + s - r, y);
+    lipG.addColorStop(0, `rgba(255,255,255,0)`);
+    lipG.addColorStop(0.28, `rgba(255,255,255,${lipA})`);
+    lipG.addColorStop(0.72, `rgba(255,255,255,${lipA * 0.55})`);
+    lipG.addColorStop(1, `rgba(255,255,255,0)`);
+    ctx.beginPath();
+    ctx.moveTo(x + r * 0.85, y + bevel * 0.9);
+    ctx.lineTo(x + s - r * 0.85, y + bevel * 0.9);
+    ctx.strokeStyle = lipG;
+    ctx.lineWidth = Math.max(1, bevel * 0.75);
     ctx.stroke();
   }
 
@@ -2375,12 +2389,11 @@ function enamelFor(g: Glaze): Enamel {
   // 只认 `#hex` 会退化成默认值，把冰砖判成"深釉"。
   const lum = lumaOfColor(g.face.stops[0][0]);
   if (lum > 170) {
-    // 浅釉（霜青 / 鎏金 / 铜）：压一道暗刻，再在下方提一道极弱的高光 ——
-    // 高光在**下面**是因为浅底上的"凸起"读作反光，凹槽的受光边在槽的下沿
-    return { cut: 'rgba(29,58,46,0.62)', lift: 'rgba(255,255,255,0.40)' };
+    // 浅釉（生青 / 霜青 / 鎏金 / 铜）：清晰深青刻纹 + 下沿微亮受光边
+    return { cut: 'rgba(24,52,40,0.78)', lift: 'rgba(255,255,255,0.52)' };
   }
-  // 深釉（生青 / 深青 / 暮紫 / 石板）：浅刻 + 下方一道更深的槽
-  return { cut: 'rgba(212,227,216,0.72)', lift: 'rgba(12,26,20,0.42)' };
+  // 深釉（已铺深青 / 暮紫 / 石板）：先压暗槽、再提明亮青白刻纹（对齐左侧 Demo）
+  return { cut: 'rgba(224,238,228,0.86)', lift: 'rgba(10,24,18,0.48)' };
 }
 
 /** 一格该刻哪一品。按格坐标轮换 —— 相邻两格不同纹，整盘才不会成花纹布。 */
@@ -2413,18 +2426,18 @@ function drawEngrave(
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // ① 暗刻槽：主导线。纹样的"形"全靠这一道
-  ctx.strokeStyle = enamel.cut;
-  ctx.lineWidth = lw;
-  m(ctx, h);
-
-  // ② 受光边：错开 0.5/0.6（设计稿的 `translate(0.5,0.6)`，按 31 的格换算成比例）
+  // ① 先画错位底槽/受光边，再画主刻纹（避免深釉上暗线压盖亮纹导致发暗发糊）
   ctx.save();
   ctx.translate(s * 0.016, s * 0.019);
   ctx.strokeStyle = enamel.lift;
-  ctx.lineWidth = Math.max(0.6, lw * 0.72);
+  ctx.lineWidth = Math.max(0.8, lw * 0.78);
   m(ctx, h);
   ctx.restore();
+
+  // ② 主刻纹：清脆清晰
+  ctx.strokeStyle = enamel.cut;
+  ctx.lineWidth = lw;
+  m(ctx, h);
 
   ctx.restore();
 }
@@ -2494,51 +2507,46 @@ function drawTrail(
   //    金线是**嵌进**釉面的 —— 没有这一道，它就成了浮在格子上的一条亮线
   strokePath(ctx, pts, cell * 0.156, 'rgba(24,44,34,0.30)', 0, cell * 0.023);
 
-  // ── ② 辉光：30% 处脉冲到 0.8，之后衰减到 0.42（设计稿 `giltPulse`）
-  //
-  //    `grow` 是这一笔堆到哪了。用它当"描到哪儿"的进度：
-  //    辉光跟着笔尖走，峰值出现在 30%，然后落回 0.42 并保持。
-  const pulse =
-    grow < 0.3
-      ? (grow / 0.3) * 0.80 // 0 → 0.8（30% 处到顶）
-      : 0.80 - ((grow - 0.3) / 0.7) * (0.80 - 0.42); // 0.8 → 0.42
-  strokePath(ctx, pts, GLOW, `rgba(212,175,106,${(0.45 * pulse) / 0.8})`);
+  // ── ② 辉光：恒定温润金晕（不在每步重置脉冲，彻底消除整条线闪烁震动感）
+  strokePath(ctx, pts, GLOW, 'rgba(212,175,106,0.28)');
 
   // ── ③ 金体 + ④ 亮金：主线 6，亮金是它的 40%（芯）
   strokePath(ctx, pts, CORE, K.gold);
   strokePath(ctx, pts, CORE * 0.40, K.goldLit);
 
-  // ── ⑤ 高光线：**滞后 80ms**。
-  //
-  //    80ms 换算成"生长进度"要看这一笔总长多久：一格 ≈ 1.2 格宽毫秒
-  //    （`motion.grow`），所以 80ms ≈ 80 / (1.2 × cell) 的进度。
-  //    这条线只画到 `grow - lag` 的位置 —— 主线已经推过去了，高光还在后面追。
-  const lag = Math.min(0.5, 80 / Math.max(120, cell * 1.2));
-  const hiT = Math.max(0, grow - lag);
-  if (hiT > 0.002) {
-    const hiPts = truncatePts(pts, hiT);
-    if (hiPts.length >= 2) {
-      ctx.save();
-      // 整条线往上偏半像素 —— 光从左上打来，金脊在偏上那侧
-      ctx.translate(0, -Math.max(0.5, cell * 0.010));
-      strokePath(ctx, hiPts, Math.max(1, HI), 'rgba(255,246,220,0.58)');
-      ctx.restore();
-    }
-  }
+  // ── ⑤ 高光线：沿完整路径紧贴金脊偏上绘制（不随每步从起点重扫，稳定流畅）
+  ctx.save();
+  ctx.translate(0, -Math.max(0.5, cell * 0.010));
+  strokePath(ctx, pts, Math.max(1.1, HI), 'rgba(255,246,220,0.64)');
+  ctx.restore();
 
-  // ── ⑥ 转折金珠：**r=4.2**（设计稿明的数，按 64 的棋子 → 0.066 格）。
-  //
-  //    只在**已堆到**的拐角上出现：没堆到的地方先有珠子，就成了"路上的金点"，
-  //    读作"这一格已经走过"，而线还没到。
-  const reached = Math.max(1, Math.round(grow * (pts.length - 1)));
-  for (let i = 1; i < reached && i < pts.length - 1; i++) {
-    if (hash(i * 7.3) < 0.40) continue;
+  // ── ⑥ 格心凸起金珠节点（对齐左侧 Demo：每个经过的格心都有一颗立体金珠）
+  const beadR = Math.max(3.8, cell * 0.068);
+  const nodeEnd = grow < 0.92 ? pts.length - 1 : pts.length;
+  for (let i = 0; i < nodeEnd; i++) {
     const p = pts[i];
-    const off = (hash(i * 13.9) - 0.5) * cell * 0.14;
+    // 接触影（让金珠从路径上「凸」出来）
     ctx.beginPath();
-    ctx.arc(p.x + off, p.y - cell * 0.055, Math.max(1.4, cell * 0.066), 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255,246,220,0.52)';
+    ctx.arc(p.x + beadR * 0.14, p.y + beadR * 0.24, beadR * 1.08, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(20,38,30,0.48)';
     ctx.fill();
+    // 立体金珠球面渐变
+    const bg = ctx.createRadialGradient(
+      p.x - beadR * 0.34, p.y - beadR * 0.34, beadR * 0.08,
+      p.x, p.y, beadR,
+    );
+    bg.addColorStop(0, '#FFF6DF');
+    bg.addColorStop(0.38, '#F2DCA8');
+    bg.addColorStop(0.75, '#D4AF6A');
+    bg.addColorStop(1, '#9A7638');
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, beadR, 0, Math.PI * 2);
+    ctx.fillStyle = bg;
+    ctx.fill();
+    // 亮金外缘高光圈
+    ctx.strokeStyle = 'rgba(255,246,222,0.72)';
+    ctx.lineWidth = Math.max(1, beadR * 0.22);
+    ctx.stroke();
   }
 
   // ── ⑦ 线头光晕：描金笔停处积起的一粒热金

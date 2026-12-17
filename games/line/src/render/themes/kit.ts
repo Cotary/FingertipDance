@@ -16,7 +16,6 @@
  * 连线横穿高亮框，玩家看到的是一圈被切断的金色 → 提示读作「这里有东西坏了」。
  */
 import type { BoardLayout } from '../layout';
-import { BOARD_GAP } from '../layout';
 import { roundRect } from '../board';
 import { cellDir, cellGroup, cellType, CoverCell, type Dir } from '../../core/cover/v3/types';
 import {
@@ -258,27 +257,6 @@ export interface ThemeKit {
  */
 export type { ThemeMotion } from './types';
 
-/**
- * 按下的两段时长（ms）。
- *
- * 下沉 160 而不是设计稿的 120：120 是 CSS `:active` 的 transition，
- * 那是"手指按着不放"的时长；这里每一格都是"落子"，要有一下**回弹**，
- * 太短会读成掉帧。环是 500ms —— 珠子滚过瓷面留下的那一圈水痕。
- */
-const PRESS_DOWN_MS = 160;
-const PRESS_RING_MS = 500;
-/** 棋子最快压到多小（设计稿 `.tap-ring` 同帧的 `scale(.94)`） */
-const PRESS_SCALE = 0.94;
-
-/**
- * 无效落子的左右摆：振幅 = 0.06 格，260ms 内摆两个半来回并衰减到 0。
- *
- * 两个半来回 ≈ 9.6Hz。再快（3 个来回 / 220ms = 13.6Hz）在 60fps 上只剩三帧，
- * 读起来不是"晃了一下"，是"掉帧了"。
- */
-const SHAKE_MS = 260;
-const SHAKE_CYCLES = 2.5;
-
 export function composeTheme(meta: {
   id: string;
   name: string;
@@ -338,7 +316,7 @@ export function composeTheme(meta: {
       const gate: EnterGate | undefined =
         en && enterTempoArg
           ? {
-              at: (x, y) => enterProgress(st, en, enterTempoArg, x, y, now),
+              at: (x, y) => enterProgress(st, en, enterTempoArg, x, y, board.w, board.h, now),
             // drop 落得远（0.62 格）、settle 只沉一点点（0.16 格）：
             // 釉水是"渗进槽里"，不是从天上掉下来
             form: en.form ?? 'drop',
@@ -380,66 +358,39 @@ export function composeTheme(meta: {
             now,
           };
 
-          // 落子：这一格是刚铺下的，就从上方落进来（设计稿 `dropIn`）。
-          // 它和「按压」是两件事，同一格上不能叠加 —— 新格以落子为准。
-          // 撤回之后那格已经不再是"铺过的"，落子动画也要跟着作废
-          const dropT = st.covered.has(idx) ? dropProgress(st.drops, idx, now, dropMs) : -1;
-          // 铺满：通关时逐格"沉一下就位"（设计稿 `settleGlaze`）。
-          //
-          // 它和落子（`dropIn`）是两段不同的曲线：落子是"掉下来"，铺满
-          // "胀一下、收平"。也是**同一个机制**：谁最近动过这一格，就让谁管。
-          // 早先 `settle` 只驱动扬尘和末格脉冲 —— 级联时格子一颗都不动，
-          // 那 48ms 的步进就成了"一束看不见的光在跑"，画面是死的。
+          // 连线经过该格：原地水平翻牌（220ms，浅青 → 深釉）
+          // 通关反向波次：从终点沿路径反向翻回（240ms，深釉 → 浅青，翻完保持浅青直到结算）
+          const settleAt = st.settle?.get(idx);
           const setT = st.covered.has(idx) ? dropProgress(st.settle, idx, now, settleMs) : -1;
-          // 按下：整颗棋子缩下去再弹回。
-          //
-          // 只在**这一格**自己的坐标系里缩，坐标原点仍是格心 ——
-          // 换主题时不用改一行，所有主题都自动获得这个手感。
-          const press =
-            dropT >= 0 || setT >= 0 ? 0 : pressProgress(st, idx, now, kit.press?.down ?? PRESS_DOWN_MS);
-          const shake = shakeOffset(st, idx, now, layout.cell);
+          const settledDone = st.covered.has(idx) && settleAt !== undefined && now >= settleAt + settleMs;
+          const dropT =
+            setT >= 0 || settledDone
+              ? -1
+              : (st.covered.has(idx) ? dropProgress(st.drops, idx, now, 220) : -1);
           ctx.save();
-          // 进场在最外层：先落到自己该在的位置，再谈按下的手感。
-          // 反过来的话，正在落的格子被按一下会绕着**半空中的**格心缩，
-          // 看起来像被人从下面顶了一下
           if (gate && enT < 1) applyEnter(ctx, enT, g.cx, g.cy, gate, layout.cell);
-          if (shake !== 0) ctx.translate(shake, 0);
-          if (dropT >= 0) {
-            const d = dropPose(dropT, layout.cell, mo?.drop);
-            ctx.globalAlpha *= d.alpha;
-            ctx.translate(g.cx, g.cy + d.dy);
-            ctx.scale(d.k, d.k);
+          let cellGeom = g;
+          if (setT >= 0) {
+            const e = setT < 0.5 ? 2 * setT * setT : 1 - Math.pow(-2 * setT + 2, 2) / 2;
+            const sx = Math.max(0.05, Math.abs(Math.cos(e * Math.PI)));
+            ctx.translate(g.cx, g.cy);
+            ctx.scale(sx, 1);
             ctx.translate(-g.cx, -g.cy);
-          } else if (setT >= 0) {
-            const d = settlePose(setT, layout.cell, mo?.settle);
-            ctx.translate(g.cx, g.cy + d.dy);
-            ctx.scale(d.k, d.k);
+            // 前半程保持深釉收窄，过半翻回浅青面
+            if (e >= 0.5) cellGeom = { ...g, walk: false };
+          } else if (settledDone) {
+            cellGeom = { ...g, walk: false };
+          } else if (dropT >= 0) {
+            const e = dropT < 0.5 ? 2 * dropT * dropT : 1 - Math.pow(-2 * dropT + 2, 2) / 2;
+            const sx = Math.max(0.05, Math.abs(Math.cos(e * Math.PI)));
+            ctx.translate(g.cx, g.cy);
+            ctx.scale(sx, 1);
             ctx.translate(-g.cx, -g.cy);
-          } else if (press > 0) {
-            /**
-             * 按下有两种语义，按**格类型**分：
-             *
-             * - **起点**（`CoverCell.START`）：`liftScale`（1.1）+ 向上抬 `liftDy`。
-             *   读者是"拿起这一片、开始画"，所以它是**放大且浮起**的。
-             * - 其余格：`scale`（0.94）压下去，是"按进绒面"。
-             *
-             * 两者都是"全屏同时只有 1 格"（`pressCell` 只有一个），
-             * 所以不会出现"一格放大、一格缩小"同时发生。
-             *
-             * `ease`：press 是 0→1 的**线性进度**（它衡量的是"离按下过了多久"），
-             * 而手感要的是"先快后慢地就位"，所以套 `pow(press, 0.55)`。
-             */
-            const isStart = type === CoverCell.START;
-            const target = isStart ? (kit.press?.liftScale ?? 1) : (kit.press?.scale ?? PRESS_SCALE);
-            const k = 1 + (target - 1) * Math.pow(press, 0.55);
-            const dy = isStart ? (kit.press?.liftDy ?? 0) * layout.cell * Math.pow(press, 0.55) : 0;
-            ctx.translate(g.cx, g.cy + dy);
-            ctx.scale(k, k);
-            ctx.translate(-g.cx, -g.cy);
+            if (e < 0.5) cellGeom = { ...g, walk: false };
           }
 
-          if (kit.terrain && (type === CoverCell.BLOCK || type === CoverCell.ICE)) kit.terrain(g);
-          kit.cell(g);
+          if (kit.terrain && (type === CoverCell.BLOCK || type === CoverCell.ICE)) kit.terrain(cellGeom);
+          kit.cell(cellGeom);
           ctx.restore();
         }
       }
@@ -453,11 +404,6 @@ export function composeTheme(meta: {
         const ms = mo.settle.ms ?? 260;
         dustPass(ctx, layout, board.w, st.settle, st.covered, ms * 0.6, 380, mo.settle.dust ?? 2, now);
       }
-
-      // 金环画在**所有格子之后**：它要越过隔壁那颗棋子，
-      // 跟着格子一起画会被后画的邻居切掉半边，读作"缺了一块的圈"
-      const ring = st.pressCell ?? -1;
-      if (ring >= 0) drawPressRing(ctx, layout, ring, board.w, st, now, kit);
 
       drawHint(ctx, board.w, layout, st, kit, now);
 
@@ -559,40 +505,6 @@ function dropProgress(
   const age = now - at;
   if (age < 0 || age >= ms) return -1;
   return age / ms;
-}
-
-/**
- * 进度 → 位移 / 缩放 / 透明度。
- *
- * CSS 的 `cubic-bezier(.22,1,.36,1)` 是**沙落**：前三分之一就走完大半路程。
- * 这里用 `1-(1-t)³` 逼近它 —— 真正的三次贝塞尔求解要迭代，为一条 260ms 的
- * 下落曲线在每帧每格算四五个 Newton 步，不划算。
- */
-function dropPose(
-  t: number,
-  cell: number,
-  cfg?: { lift?: number; swell?: number },
-): { dy: number; k: number; alpha: number } {
-  // 连续拖拽走线时，格子已在盘面上：不做透明闪现、不做高空 30% 上蹿，
-  // 改为克制的「轻压 → 微抬回位」（≤2–3px 位移、0.955→1.02→1.0 缩放），跟手不晃眼。
-  const p = 1 - Math.pow(1 - t, 3);
-  const dip = Math.min(0.045, (cfg?.lift ?? 0.04) * 0.16) * cell;
-  const peak = Math.min(1.025, 1 + ((cfg?.swell ?? 1.06) - 1) * 0.18);
-  if (p < 0.45) {
-    const k = p / 0.45;
-    return {
-      dy: dip * k,
-      k: 1 - 0.045 * k,
-      alpha: 1,
-    };
-  }
-  const k = (p - 0.45) / 0.55;
-  const bounce = Math.sin(k * Math.PI);
-  return {
-    dy: dip * (1 - k),
-    k: 0.955 + 0.045 * k + (peak - 1) * bounce,
-    alpha: 1,
-  };
 }
 
 // ── 进场 ───────────────────────────────────────────────────
@@ -728,12 +640,16 @@ function enterProgress(
   tempo: { k: number; ms: number },
   x: number,
   y: number,
+  w: number,
+  h: number,
   now: number,
 ): number {
-  // 没有 `enter` 参数 = 这套主题没有进场语言，必须整盘立刻在场。
-  // 注意不能只判 `st.enter`：`main` 对每套主题都传时刻，判漏了天青会一起落格
   if (!en || !st.enter) return 1;
-  const t = (now - st.enter - enterDelayOf(tempo, en, x, y)) / tempo.ms;
+  // 每次开局按时间戳从四个角之一（左上 / 右上 / 左下 / 右下）斜向翻开
+  const corner = Math.floor(st.enter) & 3;
+  const dx = corner & 1 ? w - 1 - x : x;
+  const dy = corner & 2 ? h - 1 - y : y;
+  const t = (now - st.enter - enterDelayOf(tempo, en, dx, dy)) / tempo.ms;
   if (t <= 0) return -1;
   return t >= 1 ? 1 : t;
 }
@@ -749,82 +665,22 @@ export function enterTotalMs(en: NonNullable<ThemeMotion['enter']>, w: number, h
 }
 
 /**
- * 铺满姿态：**胀一下、收平**（设计稿 `settleGlaze`）。
- *
- * `0% -10px/1.06 → 60% +1px/.985 → 100% 0/1`
- *
- * 它和落子的区别不在幅度而在**节奏**：落子是"掉下来砸住"（越落越快、
- * 触底有一下硬的），铺满是"釉水渗进槽里"（先沉、再轻轻过冲、然后收平）。
- * 所以位移走缓出而不是 `t²`，且最后那 40% 是一次极小的回弹。
- */
-function settlePose(
-  t: number,
-  cell: number,
-  cfg?: { ms?: number; lift?: number; swell?: number },
-): { dy: number; k: number } {
-  const lift = (cfg?.lift ?? 0.16) * cell;
-  const swell = cfg?.swell ?? 1.06;
-  if (t < 0.6) {
-    const u = t / 0.6;
-    const e = 1 - (1 - u) * (1 - u);
-    return { dy: -lift * (1 - e) + cell * 0.016 * e, k: swell + (0.985 - swell) * e };
-  }
-  const u = (t - 0.6) / 0.4;
-  return { dy: cell * 0.016 * (1 - u), k: 0.985 + 0.015 * u };
-}
-
-/**
- * 进场姿态。
- *
- * 两种形态各有各的曲线，因为它们说的是两件事：
- *
- * - `drop`（鸣沙）：位移用 `t²`（越落越快），落定那一下是硬的 ——
- *   格子不是在"漂到位置"，是"砸下去嵌住"。缩放只给 3.5%：再多，
- *   相邻两格的边会互相咬出缝。
- * - `settle`（天青）：照设计稿 `settleGlaze`
- *   （`-10px/1.06 → +1px/.985 → 0/1`）—— 橡筋式：先沉下去、再过冲 1px 弹回。
- *   它读作"釉水渗进槽里"，不是"东西掉下来"。
- */
-function enterPose(
-  t: number,
-  cell: number,
-  lift: number,
-  swell: number,
-  form: 'drop' | 'settle',
-): { dy: number; k: number } {
-  if (form === 'settle') {
-    // 前 60% 落、后 40% 回弹（设计稿的 60% 关键帧）
-    if (t < 0.6) {
-      const k = t / 0.6;
-      const e = 1 - (1 - k) * (1 - k); // 缓出：前半程走完大半
-      return { dy: -lift * cell * (1 - e) + cell * 0.026 * e, k: swell + (0.985 - swell) * e };
-    }
-    const k = (t - 0.6) / 0.4;
-    return { dy: cell * 0.026 * (1 - k), k: 0.985 + 0.015 * k };
-  }
-  const fall = t * t;
-  const near = 1 - t;
-  return { dy: -lift * cell * (1 - fall), k: 1 + 0.035 * near * near * near };
-}
-
-/**
- * 把入场姿态套进当前坐标系（调用方已经 `save` 过）。
- *
- * 同时给格子、刻印、起点/终点、机制图标用同一套数 —— 分开算的话，
- * 石头上去了箭头还留在原地，读作"图标浮在空气里"。
+ * 开局进场：从四角之一沿斜波逐格原地水平翻开（格面、机制标、起终点同步翻开，无上下抖动）。
  */
 function applyEnter(
   ctx: CanvasRenderingContext2D,
   t: number,
   cx: number,
   cy: number,
-  gate: EnterGate,
-  cell: number,
+  _gate: EnterGate,
+  _cell: number,
 ): void {
   if (t >= 1) return;
-  const p = enterPose(t, cell, gate.lift, gate.swell, gate.form);
-  ctx.translate(cx, cy + p.dy);
-  ctx.scale(p.k, p.k);
+  const e = 1 - Math.pow(1 - t, 3);
+  const sx = Math.max(0.04, Math.sin(e * Math.PI * 0.5));
+  ctx.globalAlpha *= Math.min(1, t * 2.6);
+  ctx.translate(cx, cy);
+  ctx.scale(sx, 1);
   ctx.translate(-cx, -cy);
 }
 
@@ -967,112 +823,13 @@ function rgbTriple(hex: string): string {
 
 // ── 盖印 ───────────────────────────────────────────────────
 
-/** 墙体抖动。返回 `[dx, dy]`；不在抖动窗口里就是 0。 */
+/** 墙体抖动：保持盘面稳定，不做整盘晃动位移。 */
 function wallShake(
-  elapsed: number,
-  cfg: { at?: number; ms?: number; shake?: number },
-  cell: number,
+  _elapsed: number,
+  _cfg: { at?: number; ms?: number; shake?: number },
+  _cell: number,
 ): [number, number] {
-  const at = cfg.at ?? 175;
-  const dur = 260;
-  const amp = (cfg.shake ?? 0.055) * cell;
-  const t = (elapsed - at) / dur;
-  if (t < 0 || t >= 1) return [0, 0];
-  // 三个来回 ±3px，逐帧衰减到 0：0 (-3,1) (2,-2) (-1,1) 0
-  const k = 1 - t;
-  const phase = t * 3;
-  const dx = Math.sin(phase * Math.PI * 2) * amp * k;
-  const dy = Math.cos(phase * Math.PI * 2 + 1.1) * amp * 0.45 * k;
-  void cfg.ms;
-  return [dx, dy];
-}
-
-/**
- * 按下的进度（0 = 没按 / 已回弹，1 = 刚按下）。
- *
- * 返回 0 就整段跳过，不给没按过的格子白套一次 save/restore ——
- * 11×11 的盘有 121 格，每帧多两次 save 在低端机上是能感觉到的。
- */
-function pressProgress(
-  st: { pressCell?: number; pressAt?: number },
-  idx: number,
-  now: number,
-  downMs = PRESS_DOWN_MS,
-): number {
-  if (st.pressCell !== idx || !st.pressAt) return 0;
-  const t = (now - st.pressAt) / downMs;
-  if (t < 0 || t >= 1) return 0;
-  return t;
-}
-
-/** 无效落子的左右摆：正弦若干来回，振幅随剩余时间线性衰减。 */
-function shakeOffset(
-  st: { shakeCell?: number; shakeAt?: number },
-  idx: number,
-  now: number,
-  cell: number,
-): number {
-  if (st.shakeCell !== idx || !st.shakeAt) return 0;
-  const t = (now - st.shakeAt) / SHAKE_MS;
-  if (t < 0 || t >= 1) return 0;
-  return Math.sin(t * Math.PI * 2 * SHAKE_CYCLES) * cell * 0.06 * (1 - t);
-}
-
-/**
- * 按压涟漪：一圈金环从棋子边上扩散出去。
- *
- * 几何照设计稿 `.tap-ring`：从 0.92 长到 1.18、500ms 淡出。
- * 颜色取主题的 `hintColor` 而不是写死金色 —— 金色在墨色 / 纸色主题上是错的。
- */
-function drawPressRing(
-  ctx: CanvasRenderingContext2D,
-  layout: BoardLayout,
-  idx: number,
-  w: number,
-  st: { pressAt?: number; drops?: Map<number, number> },
-  now: number,
-  kit: ThemeKit,
-): void {
-  const at = st.pressAt ?? 0;
-  if (!at) return;
-  const cfg = kit.press;
-  // 落子那一格：环要等**触底**才起（设计稿「触底瞬间一枚金色涟漪环向外扩散」）。
-  // `dropPose` 的触底在 55% 处，所以环的起点 = 落子时刻 + 55% 落子时长。
-  // 早于那一刻从 0 开始长，会看到环先浮在**半空**的棋子上，然后棋才落地 ——
-  // 环和棋是同一个动作的两半，错开就是两件事。
-  const dropAt = st.drops?.get(idx);
-  const dropMs = kit.motion?.drop?.ms ?? 0;
-  const from = dropAt !== undefined && dropMs > 0 ? dropAt + dropMs * 0.55 : at;
-  const t = (now - from) / (cfg?.ring ?? PRESS_RING_MS);
-  if (t < 0 || t >= 1) return;
-
-  const { cell } = layout;
-  const p = center(layout, idx, w);
-  // 环要**贴着棋子**长，不是贴着槽位：设计稿 `.tap-ring` 是 `.piece` 的子元素，
-  // `inset:-2px` 相对的是 80px 的棋子。按 101 的槽位算，环从第一帧起就落在
-  // 格缝里 —— 那圈奶油色细线压在近黑的底板上，读出来是灰的，涟漪就废了
-  const piece = Math.max(1, cell - BOARD_GAP);
-  const half = piece / 2 + 2;
-  // 缓出：前半程就走完大半距离。线性插值会让环在第 100ms 还贴着棋子，
-  // 看着像"抖了一下"而不是"散开"
-  const e = 1 - (1 - t) * (1 - t);
-  const k = (cfg?.from ?? 0.92) + ((cfg?.to ?? 1.18) - (cfg?.from ?? 0.92)) * e;
-  // 淡出跟着设计稿的 `border-color: .7 → 0`：**线性**。
-  // 早先写成 `0.62 * (1-t)²` —— 平方在 t=0.3 就只剩 0.30，
-  // 而设计稿那一刻还有 0.49；结果环只亮了 3 帧就被误读成"没有涟漪"
-  const a = 0.70 * (1 - t);
-
-  ctx.save();
-  ctx.translate(p.x, p.y);
-  ctx.scale(k, k);
-  ctx.translate(-p.x, -p.y);
-  ctx.globalAlpha = a;
-  ctx.strokeStyle = cfg?.color ?? kit.hintColor;
-  // 1.5 CSS 的环，按 80 → 87 的棋子换算过来是 3.2
-  ctx.lineWidth = Math.max(2.4, piece * (cfg?.width ?? 0.037));
-  roundRect(ctx, p.x - half, p.y - half, half * 2, half * 2, piece * 0.32);
-  ctx.stroke();
-  ctx.restore();
+  return [0, 0];
 }
 
 /**
@@ -1156,22 +913,8 @@ function drawTrail(
   if (path.length < 2) return;
   let pts = path.map((f) => center(layout, f, w));
 
-  // 沥金生长：只生长最新连上的最后一段（pts[n-2] → pts[n-1]），
-  // 前面已走完的线段保持稳定，避免每走一格整条线缩回起点重画、导致整盘闪跳。
-  const grow = kit.motion?.grow ?? 0;
-  let growT = 1;
-  if (grow > 0 && st.trailAt) {
-    growT = (now - st.trailAt) / Math.max(60, layout.cell * grow);
-    if (growT < 1) {
-      const k = Math.max(1e-4, growT);
-      const prev = pts[pts.length - 2];
-      const curr = pts[pts.length - 1];
-      pts = [
-        ...pts.slice(0, -1),
-        { x: prev.x + (curr.x - prev.x) * k, y: prev.y + (curr.y - prev.y) * k },
-      ];
-    }
-  }
+  // 直接跟手直连（不做段尾生长延迟），消除切格时的拉扯晃动感。
+  const growT = 1;
 
   if (kit.trail) {
     // 生长进度也传给主题：描金的高光要**滞后 80ms** 跟上主线，

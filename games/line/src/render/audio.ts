@@ -54,9 +54,11 @@ import {
 } from './voice';
 import { createAudioContext, hasConvolver, type MiniAudioContext } from '../platform/webaudio';
 
-/** 音符太多会爆音，也会糊成一片。这个窗口是实测调出来的。 */
-const BURST_WINDOW_MS = 70;
-const BURST_MAX = 3;
+/** 拖线最小发声间隔（ms）：避免快速滑过一整行时音效过于密集吵耳。 */
+const MIN_LIGHT_GAP_MS = 110;
+/** 进场/通关逐格波浪的最小间隔（ms）与最多发声数：疏朗有节奏，不哒哒哒刷屏。 */
+const MIN_SETTLE_GAP_MS = 115;
+const MAX_SETTLE_GRAINS = 8;
 
 /**
  * 没有 `blocked` 音色的主题退化成这一声。
@@ -82,8 +84,7 @@ export class Audio {
   /** 连击步数。断线 / 通关归零 —— 这就是「乐句」的边界 */
   private step = 0;
   private enabled = true;
-  private burstAt = 0;
-  private burstN = 0;
+  private lastLightAt = 0;
   /** 最近一段逐格音的声源（跳过开场时要停掉还没响的）。 */
   private settleNodes: AudioScheduledSourceNode[] = [];
 
@@ -102,9 +103,20 @@ export class Audio {
       if (!ctx) return null;
 
       const master = ctx.createGain();
-      // 0.85 而不是 1：给叠音留头room，三个音同时响时不会削波
-      master.gain.value = this.enabled ? 0.85 : 0;
-      master.connect(ctx.destination);
+      // 与 Demo 一致：主增益 0.88 + DynamicsCompressor 限幅防多音叠爆
+      master.gain.value = this.enabled ? 0.88 : 0;
+      if (typeof (ctx as any).createDynamicsCompressor === 'function') {
+        const limiter = (ctx as any).createDynamicsCompressor() as DynamicsCompressorNode;
+        limiter.threshold.value = -12;
+        limiter.knee.value = 12;
+        limiter.ratio.value = 6;
+        limiter.attack.value = 0.003;
+        limiter.release.value = 0.12;
+        master.connect(limiter);
+        limiter.connect(ctx.destination);
+      } else {
+        master.connect(ctx.destination);
+      }
 
       const dry = ctx.createGain();
       dry.gain.value = 1;
@@ -189,10 +201,10 @@ export class Audio {
     conv.buffer = buf;
   }
 
-  /** 1 秒白噪，循环取用。噪声层（熔岩的噼啪、玻璃的碎）全靠它。 */
+  /** 2 秒白噪池（与 Demo 一致），每次播放取随机偏移，避免连续敲击听起来机械重复。 */
   private noiseBuffer(ctx: AudioContext): AudioBuffer {
     if (this.noiseBuf) return this.noiseBuf;
-    const n = Math.floor(ctx.sampleRate * 0.5);
+    const n = Math.floor(ctx.sampleRate * 2.0);
     const buf = ctx.createBuffer(1, n, ctx.sampleRate);
     const d = buf.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
@@ -210,29 +222,27 @@ export class Audio {
     if (!dry) return [];
 
     const t0 = ctx.currentTime + (n.delay ?? 0) / 1000;
-    const dur = Math.max(0.02, n.dur / 1000);
-    // 起音必须 > 0，且不能吃掉半个音长，否则长音会变成「噗」
+    // 允许短至 8ms 的清脆瞬态（瓷叩釉面轻碰 12ms 不再被拉长成 20ms 糊声）
+    const dur = Math.max(0.008, n.dur / 1000);
     const atk = Math.min(Math.max((n.attack ?? 3) / 1000, 0.001), dur * 0.5);
     const peak = Math.max(n.gain, 0.0002);
+    // 注意：SoundNote.sweep 单位是毫秒，必须除以 1000 换算为秒！
+    const sweepSec = n.sweep !== undefined ? Math.max(0.004, n.sweep / 1000) : dur * 0.85;
 
     const amp = ctx.createGain();
     amp.gain.setValueAtTime(0.0001, t0);
-    amp.gain.exponentialRampToValueAtTime(peak, t0 + atk);
-    // 终点是 0.0001 不是 0 —— 指数斜坡不能到 0
-    amp.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    // 线性起音 + 指数衰减，与质感 Demo 的 env() 完全一致
+    amp.gain.linearRampToValueAtTime(peak, t0 + atk);
+    amp.gain.exponentialRampToValueAtTime(0.0001, t0 + atk + dur);
 
-    // 滤波链：先高通后低通（顺序反了会让低通的直流偏移进到高通里）。
-    //
-    // 带通是**第三种**：砂纸、石屑、掐沙这三声的全部性格都在"一条窄带"上，
-    // 用 hp+lp 夹出来的宽窄是错的 —— 夹出来的是"一片噪声"，带通才是"砂"。
+    // 滤波链：先高通后低通，或带通
     let tail: AudioNode = amp;
     if (n.bp) {
       const bp = ctx.createBiquadFilter();
       bp.type = 'bandpass';
       bp.frequency.setValueAtTime(Math.max(20, n.bp), t0);
       if (n.bpTo !== undefined) {
-        // 扫落：2400→850 就是"砂从指间磨过去"的那一下（设计稿 grind）
-        bp.frequency.exponentialRampToValueAtTime(Math.max(20, n.bpTo), t0 + (n.sweep ?? dur * 0.85));
+        bp.frequency.exponentialRampToValueAtTime(Math.max(20, n.bpTo), t0 + sweepSec);
       }
       bp.Q.value = n.q ?? 1;
       tail.connect(bp);
@@ -270,8 +280,10 @@ export class Audio {
       src.buffer = this.noiseBuffer(ctx);
       src.loop = true;
       src.connect(amp);
-      src.start(t0);
-      src.stop(t0 + dur + 0.05);
+      const playDur = atk + dur + 0.03;
+      const maxOff = Math.max(0.01, 2.0 - Math.min(playDur, 1.9) - 0.05);
+      src.start(t0, Math.random() * maxOff);
+      src.stop(t0 + playDur);
       return [src];
     }
 
@@ -279,10 +291,7 @@ export class Audio {
     osc.type = n.wave;
     osc.frequency.setValueAtTime(Math.max(1, n.freq), t0);
     if (n.to !== undefined) {
-      // 扫频走 85% 的时长，留一点余量让尾巴停在终点而不是半路
-      // 扫频时长可以独立于包络（见 `Note.sweep`）：石章的 112→58 要走 90ms，
-      // 而它的增益要衰减 220ms。绑在一起就变成"下滑的长音"。
-      osc.frequency.exponentialRampToValueAtTime(Math.max(1, n.to), t0 + (n.sweep ?? dur * 0.85));
+      osc.frequency.exponentialRampToValueAtTime(Math.max(1, n.to), t0 + sweepSec);
     }
 
     let mod: OscillatorNode | undefined;
@@ -293,17 +302,16 @@ export class Audio {
       mod.frequency.value = Math.max(1, n.freq * n.fm.ratio);
       const depth = Math.max(1, n.freq * n.fm.depth);
       mg.gain.setValueAtTime(depth, t0);
-      // 调制深度衰减 = 音色从「金属」滑向「纯音」，这是钟声的灵魂
       mg.gain.exponentialRampToValueAtTime(Math.max(depth * 0.02, 1), t0 + (n.fm.decay ?? dur * 0.4));
       mod.connect(mg);
       mg.connect(osc.frequency);
       mod.start(t0);
-      mod.stop(t0 + dur + 0.05);
+      mod.stop(t0 + atk + dur + 0.05);
     }
 
     osc.connect(amp);
     osc.start(t0);
-    osc.stop(t0 + dur + 0.05);
+    osc.stop(t0 + atk + dur + 0.05);
     return mod ? [osc, mod] : [osc];
   }
 
@@ -330,20 +338,11 @@ export class Audio {
     return srcs;
   }
 
-  /**
-   * 突发限流。
-   *
-   * 拖动时一帧可能连亮三格，每格 3 个音符 → 9 个振荡器同时起振会削波。
-   * 超出预算直接丢弃：宁可少一声，不要爆一下。
-   */
+  /** 最小间隔限流：拖线快划时留白，避免密集哒哒哒。 */
   private budget(): boolean {
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    if (now - this.burstAt > BURST_WINDOW_MS) {
-      this.burstAt = now;
-      this.burstN = 0;
-    }
-    if (this.burstN >= BURST_MAX) return false;
-    this.burstN += 1;
+    if (now - this.lastLightAt < MIN_LIGHT_GAP_MS) return false;
+    this.lastLightAt = now;
     return true;
   }
 
@@ -459,9 +458,36 @@ export class Audio {
     if (delays.length === 0) return;
     const grain = this.voice.settle?.();
     if (!grain || grain.length === 0) return;
+    // 排序后按最小间隔抽稀 + 封顶发声数，让开局与通关波浪疏朗有节奏
+    const sorted = Array.from(new Set(delays)).sort((a, b) => a - b);
+    const picked: number[] = [];
+    for (const d of sorted) {
+      if (picked.length === 0 || d - picked[picked.length - 1] >= MIN_SETTLE_GAP_MS) {
+        picked.push(d);
+      }
+    }
+    const last = sorted[sorted.length - 1];
+    if (picked.length > 0 && last - picked[picked.length - 1] >= 60) {
+      picked.push(last);
+    }
+    let finalDelays = picked;
+    if (picked.length > MAX_SETTLE_GRAINS) {
+      finalDelays = [];
+      for (let i = 0; i < MAX_SETTLE_GRAINS; i++) {
+        const idx = Math.round((i * (picked.length - 1)) / (MAX_SETTLE_GRAINS - 1));
+        finalDelays.push(picked[idx]);
+      }
+    }
     const all: SoundNote[] = [];
-    for (const d of new Set(delays)) {
-      for (const n of grain) all.push({ ...n, delay: (n.delay ?? 0) + d });
+    for (const d of finalDelays) {
+      const j = 1 + (Math.random() - 0.5) * 0.06;
+      for (const n of grain) {
+        all.push(
+          n.wave === 'noise'
+            ? { ...n, delay: (n.delay ?? 0) + d }
+            : { ...n, freq: n.freq * j, to: n.to === undefined ? undefined : n.to * j, delay: (n.delay ?? 0) + d },
+        );
+      }
     }
     this.settleNodes = this.fire(all);
   }

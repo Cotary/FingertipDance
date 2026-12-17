@@ -242,7 +242,7 @@ export function renderPoster(
 
   ctx.fillStyle = PP.c050;
   ctx.font = `700 44px ${SERIF}`;
-  tracked(ctx, '秘色 · 天青', cx, 186, 44, 0.32 * 44);
+  tracked(ctx, '指尖一线', cx, 186, 44, 0.32 * 44);
 
   // ── 二段：大关号 ──
   //
@@ -483,7 +483,7 @@ export function renderShareCard(
   // ── 眉：品牌 ──
   ctx.fillStyle = PP.gold300;
   ctx.font = `600 26px ${SERIF}`;
-  tracked(ctx, '秘色 · 天青', cx, PAD + 6, 26, 0.32 * 26);
+  tracked(ctx, '指尖一线', cx, PAD + 6, 26, 0.32 * 26);
 
   // ── 主：关号 ──
   //

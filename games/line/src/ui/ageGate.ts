@@ -35,16 +35,22 @@ const P = {
   cellBorder: 'rgba(147,179,162,0.18)',
 } as const;
 
-const CARD = { w: 622, h: 760, r: 36 };
-const PAD = 48;
+const CARD = { w: 636, h: 900, r: 36 };
+const PAD = 44;
 
-/** 适龄结论。写成常量，方便以后按审核意见改档。 */
-export const AGE_RATING = '8+';
+/** 适龄结论。与微信小游戏后台 CADPA 适龄提示保持一致（12+）。 */
+export const AGE_RATING = '12+';
 export const AGE_LINES = [
-  '本游戏为单人益智解谜，适合 8 周岁及以上用户。',
+  '本游戏为单人益智解谜，适合 12 周岁及以上用户。',
   '未满 16 周岁的未成年人请在家长陪同下使用。',
   '游戏内含广告，点击前会明确提示。',
 ];
+
+/** 《健康游戏忠告》标准 48 字原文（与启动页保持一致）。 */
+export const HEALTH_ADVICE_LINES = [
+  '抵制不良游戏，拒绝盗版游戏。注意自我保护，谨防受骗上当。',
+  '适度游戏益脑，沉迷游戏伤身。合理安排时间，享受健康生活。',
+] as const;
 
 /** 本地「已看过适龄提示」的存储键。 */
 export const KEY_AGE_ACK = 'age_gate_ack';
@@ -73,39 +79,43 @@ export function drawAgeGate(ctx: CanvasRenderingContext2D, hasPrivacy: boolean):
   ctx.stroke();
 
   // ── 标题 ──
-  centered(ctx, '适 龄 提 示', y + 92, 34, P.ink, 8.2, 600);
+  centered(ctx, '适 龄 提 示', y + 84, 34, P.ink, 8.2, 600);
   ctx.fillStyle = 'rgba(147,179,162,0.16)';
-  ctx.fillRect(x + PAD, y + 122, CARD.w - PAD * 2, 1.5);
+  ctx.fillRect(x + PAD, y + 114, CARD.w - PAD * 2, 1.5);
 
-  // ── 年龄徽标：一枚金环 + 8+ ──
+  // ── 年龄徽标：一枚金环 + 12+ ──
   //
-  // 文字比图形更快被读到，所以把「8+」做成最大的一处，
+  // 文字比图形更快被读到，所以把「12+」做成最大的一处，
   // 审核一眼能看到档位，玩家也知道这游戏是给多大的孩子玩的。
-  const badgeCY = y + 228;
+  const badgeCY = y + 214;
   ctx.beginPath();
-  ctx.arc(cx, badgeCY, 58, 0, Math.PI * 2);
+  ctx.arc(cx, badgeCY, 56, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(212,175,106,0.10)';
   ctx.fill();
   ctx.strokeStyle = P.gold;
   ctx.lineWidth = 3;
   ctx.stroke();
 
-  centered(ctx, AGE_RATING, badgeCY + 17, 52, P.goldHi, 2, 600);
-  centered(ctx, '周岁及以上', badgeCY + 94, 22, P.muted, 3.6, 500);
+  centered(ctx, AGE_RATING, badgeCY + 17, 50, P.goldHi, 2, 600);
+  centered(ctx, '周岁及以上', badgeCY + 90, 22, P.muted, 3.6, 500);
 
   // ── 正文三行 ──
   AGE_LINES.forEach((line, i) => {
-    centered(ctx, line, y + 388 + i * 48, 23, P.ink, 0.8, 500);
+    centered(ctx, line, y + 364 + i * 44, 22, P.ink, 0.6, 500);
+  });
+
+  // ── 《健康游戏忠告》──
+  ctx.fillStyle = 'rgba(147,179,162,0.16)';
+  ctx.fillRect(x + PAD, y + 486, CARD.w - PAD * 2, 1.5);
+  centered(ctx, '健康游戏忠告', y + 528, 22, P.gold, 3.2, 600);
+  HEALTH_ADVICE_LINES.forEach((line, i) => {
+    centered(ctx, line, y + 568 + i * 36, 18, P.muted, 0.4, 500);
   });
 
   const buttons: Button[] = [];
 
   // ── 隐私指引入口（微信端才有原文可打开）──
-  //
-  // 位置由「第三行正文 + 一行行距」推出。初版写的是 `y + 500`，
-  // 而第三行基线是 `y + 478` —— 只差 22，两条字直接贴在一起
-  // （渲染出来「游戏内含广告…」下面紧贴着「《隐私保护指引》」）。
-  let linkY = y + 386 + AGE_LINES.length * 46;
+  const linkY = y + 672;
   if (hasPrivacy) {
     const label = '《隐私保护指引》';
     const w = trackedWidth(ctx, label, 23, 1.2, 500);

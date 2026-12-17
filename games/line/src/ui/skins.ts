@@ -559,12 +559,68 @@ function drawShelf(ctx: CanvasRenderingContext2D, st: SkinsPageState, now: numbe
     });
   }
 
+  // 筹备中的后续工艺主题预告卡（不计入 shelfCount，不改变解锁读数与命中区）
+  const UPCOMING: ReadonlyArray<{ name: string; axis: string; bg1: string; bg2: string; accent: string }> = [
+    { name: '玄漆 · 螺钿', axis: '漆层与虹彩', bg1: '#14131A', bg2: '#0B0A0F', accent: '#7EC8C8' },
+    { name: '掐丝 · 珐琅', axis: '金丝分区彩釉', bg1: '#162840', bg2: '#0E1B2E', accent: '#D4AF6A' },
+  ];
+  UPCOMING.forEach((u, k) => {
+    const r = shelfCardRect(shelfCount() + k, scroll);
+    if (r.y > SHELF.viewBottom + 40 || r.y + r.h < SHELF.viewTop - 40) return;
+    drawUpcomingCard(ctx, r, u);
+  });
+
   ctx.restore();
 
   // 上缘的淡出：滚动之后卡片是从大卡底下「钻出来」的，
   // 没有这层就会看到一条被切断的横边（像少画了半个卡）。
   // 停在顶部时不画 —— 否则第一行会被无端压暗一条。
   drawTopFade(ctx, SHELF.viewTop, scroll);
+}
+
+/** 敬启 · 筹备中预告卡：暗纹预览条 + 朱印封缄，补齐货架下半屏构图。 */
+function drawUpcomingCard(
+  ctx: CanvasRenderingContext2D,
+  r: { x: number; y: number; w: number; h: number },
+  u: { name: string; axis: string; bg1: string; bg2: string; accent: string },
+): void {
+  roundRect(ctx, r.x, r.y, r.w, r.h, CARD.r);
+  ctx.fillStyle = 'rgba(18,28,24,0.56)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(212,175,106,0.12)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  const px = r.x + CARD.padX;
+  const py = r.y + CARD.padTop;
+  const pw = r.w - CARD.padX * 2;
+  const ph = CARD.prevH;
+  roundRect(ctx, px, py, pw, ph, CARD.prevR);
+  const g = ctx.createLinearGradient(px, py, px + pw, py + ph);
+  g.addColorStop(0, u.bg1);
+  g.addColorStop(1, u.bg2);
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // 朱印「敬启」小方印压在预览条中央
+  const sw = 74, sh = 34;
+  const sx = px + (pw - sw) / 2, sy = py + (ph - sh) / 2;
+  roundRect(ctx, sx, sy, sw, sh, 8);
+  ctx.fillStyle = 'rgba(176,68,46,0.82)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(242,220,168,0.38)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  const sealW = trackedWidth(ctx, '敬启', 20, 4, 700);
+  trackedText(ctx, '敬启', sx + (sw - sealW) / 2, sy + 24, 20, '#FFF2E6', 4, 700);
+
+  // 名字 / 工艺轴 / 筹备中
+  trackedText(ctx, u.name, px, r.y + 166, 23, 'rgba(228,237,230,0.68)', 3.6, 400);
+  trackedText(ctx, u.axis, px, r.y + 199, 20, 'rgba(157,165,157,0.62)', 2.0, 400);
+  trackedText(ctx, '敬请期待', px, r.y + 230, 20, u.accent, 2.4, 400);
 }
 
 /** 一张货架卡：卡面 → 预览条 → 名字 / 轴 / 解锁。 */

@@ -833,6 +833,10 @@ function totalLevelCount(): number {
 async function gotoTab(tab: NavTab): Promise<void> {
   reportEvent('nav_click', { tab });
   ads.hideBanner();
+  // 离开主题页时把音色同步回当前真正装备的主题（防止试听未解锁主题后串音）
+  if (phase === 'skins' && tab !== 'skins') {
+    audio.setVoice(progress.current.currentTheme);
+  }
 
   switch (tab) {
     case 'home':
@@ -952,33 +956,33 @@ session.on((e) => {
   }
   if (e.type === 'break') {
     const t = Date.now();
-    if (t - lastRejectFeedbackAt >= 220) {
+    if (t - lastRejectFeedbackAt >= 350) {
       lastRejectFeedbackAt = t;
       audio.break();
-      vibeAt('trail');
+      vibeAt('tap');
     }
   }
   if (e.type === 'blocked') {
-    // 点石头 / 没钥匙开门 / 逆着单向门走：**必须给一下**，但加 220ms 冷却防连续狂抖与机枪震动。
+    // 点石头 / 没钥匙开门 / 逆着单向门走：给轻提示，350ms 冷却防连续抖动与高频震动。
     const t = Date.now();
-    if (t - lastRejectFeedbackAt >= 220) {
+    if (t - lastRejectFeedbackAt >= 350) {
       lastRejectFeedbackAt = t;
       shakeCell = e.idx;
       shakeAt = t;
       audio.blocked();
-      vibeAt('trail');
+      vibeAt('tap');
     }
   }
   if (e.type === 'moved') {
     audio.light();
     pressCell = e.idx;
     pressAt = Date.now();
-    // 落子：这一下是**手底下有东西**，快拖时 45ms 节流避免马达连成一片嗡响
-    if (pressAt - lastStepVibeAt >= 45) {
+    // 真机保留轻触震动（120ms 节流）；微信开发者工具在 wechat.ts 内跳过，避免模拟器整页摇晃
+    if (pressAt - lastStepVibeAt >= 120) {
       lastStepVibeAt = pressAt;
       vibeAt('step');
     }
-    // 这一格刚刚"铺上颜料"：落子动效 + 沥金从上一格堆过来
+    // 这一格刚刚"铺上颜料"：翻牌动效 + 沥金连线
     dropAt.set(e.idx, pressAt);
     trailAt = pressAt;
     reportEvent('tile_light', { level_idx: session.state?.runtime.level.idx });
@@ -3082,10 +3086,22 @@ function onUp() {
       const chip = parseInt(id.slice(6), 10);
       const tid = themeIdAt(chip);
       skinsPage.themeSelected = tid;
-      // 点选就试一声：挑主题时耳朵比眼睛快。
-      // 用 `probe` 而不是 `preview` —— 玩家会连着点八套，播完整签名动机太吵。
-      // 未解锁的也照播：这是「先听再决定要不要打」，属于陈列的一部分。
-      audio.probe(tid);
+      const t = themeById(tid);
+      if (t && isThemeOwned(skinsPage, t)) {
+        // 已解锁主题：点卡片直接装备生效，不必再找右上角「使用」按钮
+        if (skinsPage.themeEquipped !== tid) {
+          equipSelectedTheme();
+          showToast(`已切换主题：${t.name}`);
+        } else {
+          audio.probe(tid);
+        }
+      } else {
+        // 未解锁：试听一声并明确告知解锁条件，不造成「已切换但棋盘没变」的误解
+        audio.probe(tid);
+        if (t?.unlock.type === 'milestone') {
+          showToast(`通关第 ${t.unlock.value} 关后解锁「${t.name}」`);
+        }
+      }
       return;
     }
     if (id.startsWith('map:')) {
@@ -3283,7 +3299,11 @@ function onUp() {
       ads.showBanner();
       reportEvent('theme_page_view', { owned: unlockedThemeCount(skinsPage), total: shelfCount() });
     }
-    else if (id === 'back') { phase = 'home'; ads.hideBanner(); }
+    else if (id === 'back') {
+      phase = 'home';
+      ads.hideBanner();
+      audio.setVoice(progress.current.currentTheme);
+    }
     else if (id === 'equipTheme') equipSelectedTheme();
     else if (id === 'unlockThemeAd') void unlockThemeByAd();
     return;
@@ -3836,6 +3856,7 @@ function renderFrame(now: number, dt: number): void {
         progress.current.maxLevel,
         Date.now() - (resultData.shownAt ?? 0),
       ),
+      progress.current.currentTheme,
     );
   }
 
@@ -4141,20 +4162,26 @@ async function boot() {
   // ① 隐私授权（微信合规，必须在拿 openid 之前）
   //
   // `wx.login` 拿 openid 就是「收集个人信息」，所以授权要在它前面。
+  // 不主动注册 `onNeedPrivacyAuthorization` 无参回调：使用微信官方隐私弹窗时，
+  // 一旦注册监听却不按自定义弹窗协议回传 `{ event: 'agree', buttonId }`，
+  // `wx.requirePrivacyAuthorize` 会一直挂起直到超时。
   // 拒绝时**不拦着玩**：游戏本身不需要身份，本地进度照常存，
   // 只是不同步到服务端（排行榜、好友、跨设备进度都没有）。
-  // 拦下来反而更糟 —— 玩家会以为游戏坏了，而且他不会再去点第二次。
-  platform.privacy?.installWatcher?.();
   const privacyOK = await ensurePrivacyAuthorized();
   if (!privacyOK) {
     console.warn('[boot] 未获得隐私授权，本次不登录');
     showToast('未同意隐私政策：进度只存在本机', 3000);
   }
 
-  // ② 登录（失败不致命）
+  // ② 登录与服务器配置并行拉取（任一失败都不致命）
   //
-  // 没授权就**不发 `wx.login`** —— 那是明确的个人信息收集。
-  // 其余流程照走（配置 / 关卡表 / 本地进度），游戏完整可玩。
+  // 没授权就不发 `wx.login` —— 那是明确的个人信息收集。
+  // `fetchConfig` 不鉴权，提前与登录并行发出，避免冷启动多等一次 RTT。
+  const configPromise = fetchConfig(localPlatformCode()).catch((e) => {
+    console.warn('[boot] 配置拉取失败，使用默认配置', e);
+    return null;
+  });
+
   if (privacyOK) try {
     const loginRes = await login();
     reportEvent('login_success', { uid: loginRes.uid, is_new: loginRes.maxLevel <= 0 });
@@ -4195,21 +4222,16 @@ async function boot() {
     console.warn('[boot] 登录失败，使用本地进度', e);
   }
 
-  // ② 服务器配置（失败用默认值）
-  try {
-    // 平台由客户端声明：这个接口不鉴权，登录失败时也没有 token 可用。
-    // 服务端按 `?platform=` 下发对应的广告位 / 分享前缀 / 频控。
-    config = await fetchConfig(localPlatformCode());
+  // ② 应用服务器配置（已与登录并行发出，失败用默认值）
+  const fetchedConfig = await configPromise;
+  if (fetchedConfig) {
+    config = fetchedConfig;
     applyServerConfig(config);
-  } catch (e) {
-    console.warn('[boot] 配置拉取失败，使用默认配置', e);
   }
 
-  // ③ 关卡表（内置表兜底，一定成功）
-  //
-  // 用 **cover 表的版本号** —— cover 是现行玩法，它的表才是真正在用的那张。
-  // 之前传的是经典表的版本号，改了 cover 表客户端却以为没变，永远不重拉。
-  await levels.init(config?.coverLevelVersion ?? config?.levelVersion ?? '');
+  // ③ 关卡表：同步装入内置表后，服务端版本核对放后台异步进行，
+  // 不阻塞冷启动进大厅/新手引导（弱网或后端不可达时不再卡在「正在准备」）。
+  void levels.init(config?.coverLevelVersion ?? config?.levelVersion ?? '');
 
   // ④ 挑战参数
   challenge = parseChallenge();

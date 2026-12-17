@@ -58,6 +58,7 @@ import { DESIGN_W, DESIGN_H } from '../render/layout';
 import { roundRect } from '../render/board';
 import { trackedText, trackedTextRight, trackedWidth, SERIF_FONT, type Button } from './hud';
 import { getAvatarImage, drawAvatarImage } from './avatar';
+import { AGE_RATING } from './ageGate';
 
 /** 我的页状态。 */
 export interface ProfilePageState {
@@ -297,8 +298,8 @@ export function drawProfilePage(ctx: CanvasRenderingContext2D, st: ProfilePageSt
     // 没填过时右值是「未设置」，填过就显示「已同步」—— 玩家一眼知道点它有东西可改。
     { id: 'editProfile', label: '昵称头像', value: st.profileFilled ? '已同步' : '未设置' },
     { id: 'shareGame', label: '分享挑战', value: '带关卡 + 重来数' },
-    // 适龄提示：首次启动已经弹过一次，这里给个随时能回看的入口。
-    { id: 'ageGate', label: '适龄提示', value: '8+' },
+    // 适龄提示：首次启动已经弹过一次，这里给个随时能回看的入口（值统一取 AGE_RATING）。
+    { id: 'ageGate', label: '适龄提示', value: AGE_RATING },
     // 意见反馈：玩家遇到"广告看完没给提示""第 47 关过不去"时唯一的出口。
     // 没有这一行的话，这些情绪只会变成应用商店的差评 —— 而差评拉不回来。
     { id: 'feedback', label: '意见反馈', value: '说一句' },

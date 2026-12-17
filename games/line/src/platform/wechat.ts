@@ -46,6 +46,7 @@ export const wechatPlatform: Platform = {
         url,
         method,
         data,
+        timeout: 5000,
         header: { 'content-type': 'application/json', ...(header ?? {}) },
         success: (res: any) => {
           const body = res.data as { code: number; msg: string; data: T };
@@ -160,6 +161,10 @@ export const wechatPlatform: Platform = {
    * 两个平台手感不能一个"轻点"、一个"砸墙"。
    */
   vibrate(pattern: number | number[] = 15) {
+    // 微信开发者工具没有马达，调 vibrateShort 会直接左右猛晃整个模拟器窗口，开发工具下跳过
+    try {
+      if (wx.getSystemInfoSync?.()?.platform === 'devtools') return;
+    } catch { /* noop */ }
     const ms = Array.isArray(pattern) ? pattern.reduce((a, b) => a + b, 0) : pattern;
     const type = ms >= 30 ? 'heavy' : ms >= 12 ? 'medium' : 'light';
     try { wx.vibrateShort({ type }); } catch { /* noop */ }

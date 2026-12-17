@@ -71,7 +71,7 @@ writeIfChanged(resolve(wxDir, 'game.json'), JSON.stringify({
 // 里有些是开发者工具自己写回去的调试配置，覆盖掉等于每次构建都
 // 把「上次调试到哪一关」清掉。只改 `appid` 一个字段。
 let wxProject = {
-  description: '连连看 - 路径连线小游戏',
+  description: '指尖一线 - 青瓷一笔画小游戏',
   setting: {
     es6: true,
     enhance: true,
@@ -86,7 +86,7 @@ let wxProject = {
   compileType: 'game',
   libVersion: '3.0.0',
   appid: 'touristappid',
-  projectname: '连连看',
+  projectname: '指尖一线',
   condition: {},
 };
 const wxProjectPath = resolve(wxDir, 'project.config.json');

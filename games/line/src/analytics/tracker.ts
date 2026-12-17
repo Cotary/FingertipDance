@@ -71,6 +71,9 @@ const MAX_BUFFER = 200;
  */
 export class Tracker {
   private buffer: BufferedEvent[] = [];
+  private flushing = false;
+  private failCount = 0;
+  private backoffUntil = 0;
 
   /** 初始化：从本地恢复缓冲。 */
   init(): void {
@@ -89,9 +92,12 @@ export class Tracker {
    */
   track(name: EventName, params: Record<string, unknown> = {}): void {
     this.buffer.push({ name, ts: Date.now(), params });
-    if (this.buffer.length >= 20) {
+    if (this.buffer.length >= 20 && !this.flushing && Date.now() >= this.backoffUntil) {
       void this.flush();
     } else {
+      if (this.buffer.length > MAX_BUFFER) {
+        this.buffer.splice(0, this.buffer.length - MAX_BUFFER);
+      }
       this.persist();
     }
   }
@@ -109,7 +115,8 @@ export class Tracker {
    * 「后端一直没通」会导致缓冲无限增长（localStorage 写满 → 整个存储不可用）。
    */
   async flush(): Promise<void> {
-    if (this.buffer.length === 0) return;
+    if (this.buffer.length === 0 || this.flushing) return;
+    this.flushing = true;
     const batch = this.buffer.slice(0, 50);
     const token = platform.storage.get('token');
     try {
@@ -119,18 +126,22 @@ export class Tracker {
         { events: batch },
         token ? { Authorization: `Bearer ${token}` } : undefined,
       );
+      this.failCount = 0;
+      this.backoffUntil = 0;
       this.buffer.splice(0, batch.length);
       this.persist();
       if (this.buffer.length > 0) setTimeout(() => void this.flush(), 1000);
     } catch {
-      // 上报失败 → 保留在缓冲里，下次重试
-      //
-      // 但不能无限重试：缓冲满了就**丢弃最旧的**，
-      // 否则后端长期不可达时缓冲会涨到把 localStorage 撑爆。
+      // 上报失败 → 指数退避（5s → 10s → 20s → 40s → 60s），避免弱网/断服时每次划格都刷屏报错
+      this.failCount = Math.min(this.failCount + 1, 5);
+      const delayMs = Math.min(5000 * Math.pow(2, this.failCount - 1), 60_000);
+      this.backoffUntil = Date.now() + delayMs;
       if (this.buffer.length >= MAX_BUFFER) {
         this.buffer.splice(0, this.buffer.length - MAX_BUFFER + 1);
       }
       this.persist();
+    } finally {
+      this.flushing = false;
     }
   }
 

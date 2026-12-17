@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { drawAgeGate, AGE_RATING, KEY_AGE_ACK } from '../src/ui/ageGate';
+import { drawAgeGate, AGE_RATING, HEALTH_ADVICE_LINES, KEY_AGE_ACK } from '../src/ui/ageGate';
 
 /**
  * 合规与统计口径的接线。
@@ -39,8 +39,11 @@ function fakeCtx(): CanvasRenderingContext2D {
 }
 
 describe('适龄提示卡片', () => {
-  it('固定一档 8+，文案里带家长监护', () => {
-    expect(AGE_RATING).toBe('8+');
+  it('与微信后台保持一致为 12+，并包含完整《健康游戏忠告》', () => {
+    expect(AGE_RATING).toBe('12+');
+    expect(HEALTH_ADVICE_LINES.join('')).toBe(
+      '抵制不良游戏，拒绝盗版游戏。注意自我保护，谨防受骗上当。适度游戏益脑，沉迷游戏伤身。合理安排时间，享受健康生活。',
+    );
     const ids = drawAgeGate(fakeCtx(), true).map((b) => b.id);
     expect(ids).toContain('ageGateOk');
   });

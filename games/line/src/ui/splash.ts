@@ -28,11 +28,8 @@ const DOT_GAP = 220;
 export function drawBootSplash(ctx: CanvasRenderingContext2D, now: number): void {
   const cx = DESIGN_W / 2;
 
-  // ── 品牌字 ──
-  //
-  // 和首页右上角那行是同一个词。启动页只放它，不放「无尽征途」：
-  // 玩家还没进游戏，先给品牌，不给玩法文案。
-  const brand = '秘 色 · 天 青';
+  // ── 品牌字（与提审/备案游戏名称保持一致）──
+  const brand = '指 尖 一 线';
   const bw = trackedWidth(ctx, brand, 26, 6, 600);
   trackedText(ctx, brand, cx - bw / 2, DESIGN_H * 0.44, 26, C.gold, 6, 600);
 

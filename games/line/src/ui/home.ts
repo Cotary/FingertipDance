@@ -149,15 +149,15 @@ export function drawHomePage(ctx: CanvasRenderingContext2D, st: HomePageState, n
   const lv = pad3(st.currentLevel);
   const right = M.pad + M.cardW - 44; // 票券右内边 658
 
-  // ── 问候（左对齐：居中会把版心散掉）──
-  trackedText(ctx, '雨过天青', M.gut, 97, 44, C.jade, 13.2, 600);
+  // ── 游戏标题（与提审/备案游戏名称保持一致）──
+  trackedText(ctx, '指尖一线', M.gut, 97, 44, C.jade, 13.2, 600);
   trackedText(
     ctx,
     `无尽征途 · 从第 1 关起 —— 你在第 ${lv} 关`,
     M.gut, 141, 24, C.muted, 3.2, 500,
   );
-  // 右上角品牌字：保持 24px 衬线款识感
-  trackedTextRight(ctx, '秘色 · 天青', DESIGN_W - M.gut, 97, 24, C.gold, 4.8, 600);
+  // 右上角副题款识：青瓷一笔（避免与游戏名称混淆）
+  trackedTextRight(ctx, '青瓷 · 一笔', DESIGN_W - M.gut, 97, 24, C.gold, 4.8, 600);
 
   // ── 票券 ──
   drawTicket(ctx, st, now, lv, right);

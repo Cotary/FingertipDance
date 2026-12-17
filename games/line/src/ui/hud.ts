@@ -583,12 +583,12 @@ export function drawHud(
     // 同号同色会读成一个分数。大数是进度本身，小数只是分母。
     // 分母走 `--i500` 并保持 900（设计稿 `.big i` 就是 900 + #7A7468）：
     // 只是"退色"，不是"变细"，退成细体就成了另一个字体
-    const doneW = trackedWidth(ctx, String(done), 68, 2, 900);
-    trackedText(ctx, String(done), pad, numBaseline, 68, ink, 2, 900);
-    trackedText(ctx, `/ ${total}`, pad + doneW + 16, numBaseline, 38, dim, 3, 700);
+    const doneW = trackedWidth(ctx, String(done), 68, 2, 700);
+    trackedText(ctx, String(done), pad, numBaseline, 68, ink, 2, 700);
+    trackedText(ctx, `/ ${total}`, pad + doneW + 16, numBaseline, 38, dim, 3, 500);
 
     const star = coverProgress.shardNext !== undefined && coverProgress.shardNext >= 0 ? `　·　下一个 ★${coverProgress.shardNext + 1}` : '';
-    sansTextLeft(ctx, `剩 ${left}${star}`, pad, subBaseline, 25, dim, 1.8, 500);
+    sansTextLeft(ctx, `剩 ${left}${star}`, pad, subBaseline, 25, dim, 1.8, 400);
   }
 
   // ── 右：关号（衬线金字，像刻在铜牌上）。两级右对齐：047 在 116，「关」压到 157
@@ -612,10 +612,10 @@ export function drawHud(
   const goldHi = chrome?.inkStrong ?? '#F2DCA8';
   // 设计稿 `.g-lv` 是 **300**：关号是铜牌上的铭文，细体才有刻的味儿；
   // 加粗会把它变成"还能点的按钮"
-  const lvW = trackedWidth(ctx, lv, 56, 3, 500);
-  trackedText(ctx, lv, rightX - lvW, 116, 56, goldHi, 3, 500);
-  const gw = trackedWidth(ctx, lvUnit, 26, 6, 500);
-  trackedText(ctx, lvUnit, rightX - gw, subBaseline, 26, gold, 6, 500);
+  const lvW = trackedWidth(ctx, lv, 56, 3, 400);
+  trackedText(ctx, lv, rightX - lvW, 116, 56, goldHi, 3, 400);
+  const gw = trackedWidth(ctx, lvUnit, 26, 6, 400);
+  trackedText(ctx, lvUnit, rightX - gw, subBaseline, 26, gold, 6, 400);
 
   // 皮肤计数挪到底部进度条右侧（见 `drawProgressBar`）。
   void skinName;
@@ -945,22 +945,17 @@ export function drawResult(
    * 不传 / null = 不画（老调用点、画廊页保持原样）。
    */
   milestone: ResultMilestone | null = null,
+  /** 当前装备的主题 id：鸣沙丹青用暖褐石壁暗幕，其余用秘色墨玉暗幕 */
+  themeId = '',
 ): Button[] {
   const cx = DESIGN_W / 2;
+  const warm = themeId === 'mingsha';
 
-  // ── 遮罩：定稿的结算是一张**实底**。
-  //
-  //    设计稿 04 屏的底色是均匀的 #0E1815（不是渐变，也不是压暗的棋盘），
-  //    所以这里铺的就是这个色值，0.997 只留一层「盘面还在玻璃后面」的意思。
-  //
-  //    别再用 0.96：棋盘格是浅色（#D2E1D7 级别），叠 1.5% 就是 +3/255，
-  //    在近黑底上能看出一整片方格 —— 像没画完，而不是「幽光」。
-  //    底部再补一道同色压暗，把盘面脚注（本关重来 N 次）这种小块彻底吃掉。
-  ctx.fillStyle = 'rgba(14,24,21,0.997)';
+  ctx.fillStyle = warm ? 'rgba(34,24,17,0.992)' : 'rgba(14,24,21,0.997)';
   ctx.fillRect(0, 0, DESIGN_W, DESIGN_H);
   const botScrim = ctx.createLinearGradient(0, DESIGN_H - 300, 0, DESIGN_H);
-  botScrim.addColorStop(0, 'rgba(14,24,21,0)');
-  botScrim.addColorStop(1, 'rgba(14,24,21,0.9)');
+  botScrim.addColorStop(0, warm ? 'rgba(34,24,17,0)' : 'rgba(14,24,21,0)');
+  botScrim.addColorStop(1, warm ? 'rgba(26,18,12,0.92)' : 'rgba(14,24,21,0.9)');
   ctx.fillStyle = botScrim;
   ctx.fillRect(0, DESIGN_H - 300, DESIGN_W, 300);
 
@@ -1216,12 +1211,12 @@ export function drawResult(
   for (const b of [shareBtn, skinBtn]) {
     ctx.beginPath();
     roundRect(ctx, b.x, b.y, b.w, b.h, 28);
-    ctx.fillStyle = 'rgba(22,36,30,0.85)';
+    ctx.fillStyle = warm ? 'rgba(54,39,27,0.88)' : 'rgba(22,36,30,0.85)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(147,179,162,0.28)';
+    ctx.strokeStyle = warm ? 'rgba(212,175,106,0.32)' : 'rgba(147,179,162,0.28)';
     ctx.lineWidth = 2;
     ctx.stroke();
-    spacedText(ctx, b.label, b.x + b.w / 2, b.y + b.h / 2 + 9, 24, '#D5E3D8', 6, 600);
+    spacedText(ctx, b.label, b.x + b.w / 2, b.y + b.h / 2 + 9, 24, warm ? '#EFE0C2' : '#D5E3D8', 6, 400);
   }
   // 线脚：返回大厅，最低调
   {

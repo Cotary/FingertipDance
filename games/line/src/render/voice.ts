@@ -809,12 +809,15 @@ const KINTSUGI: ThemeVoice = {
  *
  * 所以 `step` 现在落在**同一个音高**上，靠 `n` 只调一点亮度。
  */
-/** 玉磬的四层泛音。`chime` 与 `win` 共用同一记磬 —— 只写一次。 */
+/** 玉磬：木槌轻敲瞬态 + C5 双基频微拍频 + 高次快衰减非谐泛音。 */
 const MISE_CHIME: SoundNote[] = [
-  { wave: 'sine', freq: 524, dur: 1450, gain: 0.170, attack: 10, wet: 0.30 },
-  { wave: 'sine', freq: 524 * 2.76, dur: 950, gain: 0.085, attack: 10, wet: 0.26 },
-  { wave: 'sine', freq: 524 * 5.40, dur: 550, gain: 0.045, attack: 8, wet: 0.22 },
-  { wave: 'sine', freq: 524 * 8.93, dur: 350, gain: 0.022, attack: 6, wet: 0.20 },
+  { wave: 'sine', freq: 260, to: 155, dur: 28, gain: 0.060, attack: 2, lp: 900, wet: 0.08, sweep: 20 },
+  { wave: 'noise', freq: 0, dur: 16, gain: 0.032, attack: 1, bp: 1350, q: 2.2, wet: 0.08 },
+  { wave: 'sine', freq: 523.25, dur: 1550, gain: 0.130, attack: 3, wet: 0.30 },
+  { wave: 'sine', freq: 524.10, dur: 1420, gain: 0.075, attack: 4, wet: 0.28 },
+  { wave: 'sine', freq: 523.25 * 2.756, dur: 850, gain: 0.062, attack: 2, wet: 0.25 },
+  { wave: 'sine', freq: 523.25 * 5.404, dur: 360, gain: 0.024, attack: 2, wet: 0.22 },
+  { wave: 'sine', freq: 523.25 * 8.93, dur: 140, gain: 0.010, attack: 1, wet: 0.18 },
 ];
 
 const MISE: ThemeVoice = {
@@ -823,117 +826,83 @@ const MISE: ThemeVoice = {
   desc: '瓷叩玉磬 · 1.2s 展柜',
   space: { decay: 1.2, damp: 5200, wet: 0.16 },
   step: (n) => {
-    // 设计稿：2350 / 3170 / 4260 三个**三角波泛音** + 4.2k 以上的噪点。
-    // 三次泛音不是谐波（2350×1.35=3172、×1.81=4253）—— 青瓷的实测非谐成分，
-    // 整数比会变成"电子琴的哆"，非整数才是"瓷"。
-    //
-    // `n` 只让第一层微微变亮（每 8 步一个台阶，封顶 4%）：
-    // 连击时耳朵要听出"越走越顺"，但不能真的变成旋律。
+    // 纯正弦瓷模态（1 / 1.62 / 2.58，高次泛音衰减更快，消除电子三角波刺耳感）
+    // + 极短釉面轻碰瞬态 + 轻量瓷体实感垫底。
     const lift = 1 + Math.min(0.04, n * 0.005);
+    const f0 = 1480 * lift;
     return [
-      { wave: 'triangle', freq: 2350 * lift, dur: 90, gain: 0.13, attack: 2, wet: 0.13 },
-      { wave: 'triangle', freq: 3170 * lift, dur: 90, gain: 0.060, attack: 2, wet: 0.12 },
-      { wave: 'triangle', freq: 4260 * lift, dur: 90, gain: 0.025, attack: 2, wet: 0.10 },
-      // 叩击的接触帧：4.2k 以上的一粒噪点，30ms
-      { wave: 'noise', freq: 0, dur: 30, gain: 0.050, attack: 1, hp: 4200, wet: 0.08 },
+      { wave: 'sine', freq: f0, dur: 70, gain: 0.125, attack: 2, wet: 0.13 },
+      { wave: 'sine', freq: f0 * 1.62, dur: 44, gain: 0.058, attack: 2, wet: 0.12 },
+      { wave: 'noise', freq: 0, dur: 14, gain: 0.068, attack: 1, bp: 3400 * lift, q: 2.0, wet: 0.08 },
+      { wave: 'sine', freq: 290 * lift, to: 145, dur: 18, gain: 0.040, attack: 1, lp: 900, wet: 0.05, sweep: 16 },
     ];
   },
-  // 按钮：2900Hz 三角波 28ms。两片瓷轻碰的一点声音。
-  // **禁止**电子哔声、禁止水滴音 —— 这个音只负责"我收到了"
-  tap: () => [{ wave: 'triangle', freq: 2900, dur: 28, gain: 0.12, attack: 1, wet: 0.10 }],
-  // 铺满逐粒：瓷叩的 0.3 压缩版（设计稿 `sfx('tap', 0.3)`）
+  // 按钮：纯正弦轻叩 + 极短釉面触感，干净不刺耳
+  tap: () => [
+    { wave: 'sine', freq: 1620, dur: 32, gain: 0.090, attack: 2, wet: 0.10 },
+    { wave: 'noise', freq: 0, dur: 12, gain: 0.036, attack: 1, bp: 3600, q: 2.0, wet: 0.06 },
+  ],
+  // 铺满逐粒：瓷叩的轻柔压缩版
   settle: () => [
-    { wave: 'triangle', freq: 2350, dur: 60, gain: 0.042, attack: 2, wet: 0.12 },
-    { wave: 'triangle', freq: 3170, dur: 48, gain: 0.020, attack: 2, wet: 0.10 },
-    { wave: 'noise', freq: 0, dur: 16, gain: 0.016, attack: 1, hp: 4200, wet: 0.06 },
+    { wave: 'sine', freq: 1480, dur: 52, gain: 0.046, attack: 2, wet: 0.12 },
+    { wave: 'sine', freq: 2400, dur: 32, gain: 0.022, attack: 2, wet: 0.10 },
+    { wave: 'noise', freq: 0, dur: 12, gain: 0.022, attack: 1, bp: 3400, q: 2.0, wet: 0.06 },
   ],
   break: () => [
-    // 瓷裂：宽噪一记 + 两片碎瓷的下落音
-    { wave: 'noise', freq: 0, dur: 80, gain: 0.068, attack: 1, hp: 2600, lp: 9500, wet: 0.14 },
-    { wave: 'triangle', freq: 1568, to: 523, dur: 160, gain: 0.044, attack: 1, wet: 0.12 },
-    { wave: 'triangle', freq: 2093, to: 784, dur: 120, gain: 0.030, attack: 1, delay: 40, wet: 0.12 },
+    // 瓷裂：克制宽噪 + 两片轻瓷下落
+    { wave: 'noise', freq: 0, dur: 75, gain: 0.062, attack: 2, hp: 2400, lp: 8500, wet: 0.14 },
+    { wave: 'sine', freq: 1480, to: 520, dur: 140, gain: 0.044, attack: 2, wet: 0.12 },
+    { wave: 'sine', freq: 1980, to: 760, dur: 110, gain: 0.028, attack: 2, delay: 36, wet: 0.12 },
   ],
-  // 撞在墨石上：一记被闷住的低叩，没有余韵。
-  // 高频一概不给 —— 高频＝"清脆＝可以" ，而这一下恰恰是"不行"
+  // 撞在墨石上：一记被闷住的低叩，没有余韵（高频一概不给）
   blocked: () => [
-    { wave: 'triangle', freq: 233, to: 174, dur: 90, gain: 0.058, attack: 1, lp: 900, wet: 0.06 },
-    { wave: 'noise', freq: 0, dur: 34, gain: 0.030, attack: 1, lp: 700, wet: 0.05 },
+    { wave: 'sine', freq: 220, to: 155, dur: 80, gain: 0.062, attack: 2, lp: 720, wet: 0.06, sweep: 45 },
+    { wave: 'noise', freq: 0, dur: 32, gain: 0.030, attack: 2, lp: 640, wet: 0.05 },
   ],
-  /**
-   * 通关：玉磬 → 印落纸。
-   *
-   * 设计稿的两声是**串起来**的（`playChime()` 在 `N*48+120`，`playStamp()`
-   * 在落印那一刻，`+175`）。这里用 `delay` 一次排好：
-   * 磬在 0，印在 175 —— 与 `drawSealStamp` 的 55% 触底同帧。
-   */
-  // 玉磬：524Hz 的**非谐泛音钟**（×1 / 2.76 / 5.40 / 8.93）。
-  // 四层各自衰减 1.45 / 0.95 / 0.55 / 0.35 —— 高泛音先散，尾巴只剩基音。
-  // 「尾音是留白，不加任何和声垫」
   chime: () => MISE_CHIME,
   win: (perfect) => [
     ...MISE_CHIME,
-    // 印落纸：110→55Hz 下滑 110ms + 520 低通纸声 + 2.4k 的纸面摩擦。
-    // 低频一击收干净，**没有任何欢庆尾音** —— 它是"落款"，不是"胜利"
-    { wave: 'sine', freq: 110, to: 55, dur: 300, gain: 0.240, attack: 4, lp: 420, wet: 0.12, delay: 175 },
-    { wave: 'noise', freq: 0, dur: 130, gain: 0.140, attack: 2, lp: 520, wet: 0.08, delay: 175 },
-    { wave: 'noise', freq: 0, dur: 70, gain: 0.045, attack: 4, hp: 2400, wet: 0.06, delay: 200 },
-    // 一气呵成：磬的最高泛音多一记（8.93 那一层加亮），
-    // 只改音色不改音高 —— 奖励"干净"不该是另一段旋律
+    // 印落纸：紧凑案面低击（118→60Hz 55ms 下滑、140ms 收干净，无 808 拖尾）
+    // + 同帧绢纸压印声（仅晚 4ms 融合为一体）
+    { wave: 'sine', freq: 118, to: 60, dur: 140, gain: 0.220, attack: 3, lp: 460, wet: 0.10, delay: 175, sweep: 55 },
+    { wave: 'noise', freq: 0, dur: 90, gain: 0.140, attack: 2, lp: 620, wet: 0.08, delay: 175 },
+    { wave: 'noise', freq: 0, dur: 55, gain: 0.052, attack: 3, bp: 2200, q: 1.2, wet: 0.06, delay: 179 },
     ...(perfect
-      ? [{ wave: 'sine' as Wave, freq: 524 * 8.93, dur: 420, gain: 0.030, attack: 4, wet: 0.28 }]
+      ? [{ wave: 'sine' as Wave, freq: 523.25 * 5.404, dur: 380, gain: 0.024, attack: 4, wet: 0.26, delay: 40 }]
       : []),
   ],
   unlock: () => [
-    // 金石细响：描金笔划过瓷面的一丝亮（1760 / 2640 / 3960 / 5280 四层 + bp 5.2k）
-    { wave: 'sine', freq: 1760, dur: 200, gain: 0.090, attack: 3, wet: 0.14 },
-    { wave: 'sine', freq: 2640, dur: 165, gain: 0.055, attack: 3, wet: 0.13 },
-    { wave: 'sine', freq: 3960, dur: 130, gain: 0.032, attack: 3, wet: 0.12 },
-    { wave: 'sine', freq: 5280, dur: 95, gain: 0.018, attack: 3, wet: 0.11 },
-    { wave: 'noise', freq: 0, dur: 220, gain: 0.038, attack: 12, bp: 5200, q: 1.6, wet: 0.10 },
+    // 金石细响：温润五度纯正弦错峰 14ms 依次亮起 + 描金丝滑上扫
+    { wave: 'sine', freq: 1318.5, dur: 260, gain: 0.075, attack: 5, wet: 0.15 },
+    { wave: 'sine', freq: 1975.5, dur: 210, gain: 0.052, attack: 5, wet: 0.14, delay: 14 },
+    { wave: 'sine', freq: 2637.0, dur: 155, gain: 0.032, attack: 5, wet: 0.13, delay: 28 },
+    { wave: 'sine', freq: 3951.0, dur: 110, gain: 0.016, attack: 4, wet: 0.12, delay: 42 },
+    { wave: 'noise', freq: 0, dur: 150, gain: 0.030, attack: 16, bp: 3200, bpTo: 5600, q: 2.5, wet: 0.10, sweep: 130 },
   ],
   signature: () => [
-    // 世界观一秒说完：一叩 + 一磬
-    { wave: 'triangle', freq: 2350, dur: 90, gain: 0.120, attack: 2, wet: 0.12 },
-    { wave: 'triangle', freq: 3170, dur: 80, gain: 0.055, attack: 2, wet: 0.11 },
-    { wave: 'noise', freq: 0, dur: 30, gain: 0.045, attack: 1, hp: 4200, wet: 0.08 },
-    { wave: 'sine', freq: 524, dur: 700, gain: 0.100, attack: 8, delay: 130, wet: 0.28 },
-    { wave: 'sine', freq: 524 * 2.76, dur: 420, gain: 0.050, attack: 8, delay: 130, wet: 0.24 },
+    // 世界观一秒说完：一记纯正弦瓷叩 + 一记玉磬双振
+    { wave: 'sine', freq: 1480, dur: 70, gain: 0.115, attack: 2, wet: 0.12 },
+    { wave: 'sine', freq: 2400, dur: 44, gain: 0.052, attack: 2, wet: 0.11 },
+    { wave: 'noise', freq: 0, dur: 14, gain: 0.052, attack: 1, bp: 3400, q: 2.0, wet: 0.08 },
+    { wave: 'sine', freq: 523.25, dur: 720, gain: 0.095, attack: 4, delay: 130, wet: 0.28 },
+    { wave: 'sine', freq: 524.10, dur: 660, gain: 0.052, attack: 5, delay: 130, wet: 0.26 },
+    { wave: 'sine', freq: 523.25 * 2.756, dur: 380, gain: 0.044, attack: 3, delay: 130, wet: 0.22 },
   ],
 };
 
 // ── 鸣沙丹青 ────────────────────────────────────────────────
 
-/**
- * 羽五声，而且压在低音区。
- *
- * 土埙的调式不能往上跑 —— 一爬八度就变成笛子，"壁"立刻变"竹"。
- * 所以主音取 D3（147），`octaveSpan` 只给一个八度。
- */
 const SAND_SCALE = [0, 3, 5, 7, 10] as const;
 
-/**
- * 鸣沙丹青：土的钝 + 石的沉。
- *
- * ## 和天青的关系
- *
- * 同一句话（短促、克制、不拖泥），换掉了**材质**：天青主能量在中高频
- * （瓷是硬的，敲下去有一串亮泛音），这一套把主能量全部压到中低频，
- * 高频只留一点噪声颗粒做"砂"。所以两套放在一起听，是"瓷"和"土"的差别，
- * 而不是"高一点"和"低一点"的差别。
- *
- * ## 五声对应五个动作（照设计稿）
- *
- * | 动作 | 声音 | 做法 |
- * |---|---|---|
- * | 落子 | 矿物研磨 | 带通噪声（hp 780 / lp 2500 夹出中频带）+ 160→95 的三角低钝垫 |
- * | 连径 | 沥粉细响 | 3180 / 4720 双三角 —— 全主题**唯一**允许到 4kHz 以上的声 |
- * | 铺满 | 土埙一记 | 196 正弦 + 194.6 微失谐（气感）+ 极弱二倍频，0.95s |
- * | 盖印 | 石章落壁 | 112→58 一记 + 石屑 + 300Hz 壁体共鸣 |
- * | 按钮 | 掐起一撮沙 | 1150 带通噪声 35ms |
- *
- * 混响是**石壁**：1.6s、阻尼 2600（比展柜暗一档）—— 土墙吸高频，
- * 同一个音高在天青里是"叩在瓷上"，在这里是"砸进墙里"。
- */
+/** 土埙一记（D4=293.66Hz 吹气微上滑起音 + 双振气韵 + 吹口边棱气声，手机外放清晰温厚）。 */
+const MINGSHA_XUN: SoundNote[] = [
+  { wave: 'sine', freq: 286.0, to: 293.66, dur: 1050, gain: 0.110, attack: 65, lp: 1500, wet: 0.26, sweep: 80 },
+  { wave: 'sine', freq: 285.2, to: 292.85, dur: 980, gain: 0.068, attack: 75, lp: 1350, wet: 0.26, sweep: 85 },
+  { wave: 'sine', freq: 572.0, to: 587.32, dur: 480, gain: 0.015, attack: 55, lp: 1800, wet: 0.20, sweep: 80 },
+  { wave: 'noise', freq: 0, dur: 820, gain: 0.026, attack: 65, bp: 1050, q: 2.2, wet: 0.18 },
+  { wave: 'noise', freq: 0, dur: 700, gain: 0.018, attack: 55, lp: 420, wet: 0.16 },
+];
+
 const MINGSHA: ThemeVoice = {
   id: 'mingsha',
   name: '鸣沙丹青',
@@ -942,99 +911,54 @@ const MINGSHA: ThemeVoice = {
   step: (n) => {
     const f = scaleAt(147, SAND_SCALE, n, 1);
     return [
-      // 矿物研磨：**带通扫落** 2400→850（设计稿 `playGrind`）。
-      // 这一条扫频就是全部的性格 —— 砂从指间磨过去，亮度是往下掉的；
-      // 用固定 hp+lp 夹出来的"中频带"听着像一阵风，不像砂
-      // `sweep: 85` —— 设计稿 `bp.frequency.exponentialRampToValueAtTime(850, t + 0.085)`。
-      // 包络 90ms、扫频 85ms：最后 5ms 是尾巴，已经在 850Hz 附近稳住了
-      { wave: 'noise', freq: 0, dur: 90, gain: 0.085, attack: 3, bp: 2400, bpTo: 850, q: 1.1, wet: 0.10, sweep: 85 },
-      // 低钝垫：160→95 的一记，落地感就靠它（设计稿是同一条三角波）
-      // 低钝垫 `160→95 @ +0.07`（设计稿），包络 80ms
-      { wave: 'triangle', freq: 160, to: 95, dur: 80, gain: 0.045, attack: 3, lp: 900, wet: 0.08, sweep: 70 },
-      // 极轻的一层土音：只为了让"第几步"有反馈，不许变成旋律
-      { wave: 'sine', freq: f, dur: 110, gain: 0.018, attack: 4, lp: 1100, wet: 0.10 },
+      // 双段干沙摩擦（1450→980Hz + 640Hz 错峰 5ms）+ 柔和陶土正弦垫底，去激光扫频感
+      { wave: 'noise', freq: 0, dur: 72, gain: 0.072, attack: 5, bp: 1450, bpTo: 980, q: 1.5, wet: 0.09, sweep: 62 },
+      { wave: 'noise', freq: 0, dur: 65, gain: 0.052, attack: 5, bp: 640, q: 1.1, wet: 0.08, delay: 5 },
+      { wave: 'sine', freq: 132, to: 84, dur: 58, gain: 0.044, attack: 4, lp: 680, wet: 0.07, sweep: 48 },
+      { wave: 'sine', freq: f, dur: 95, gain: 0.014, attack: 5, lp: 1000, wet: 0.09 },
     ];
   },
   tap: () => [
-    // 掐起一撮沙：**1150Hz 带通** 35ms（设计稿 `playTap`，Q 1.4）
-    { wave: 'noise', freq: 0, dur: 35, gain: 0.042, attack: 2, bp: 1150, q: 1.4, wet: 0.06 },
+    // 掐起一撮干沙 + 极轻土体垫底
+    { wave: 'noise', freq: 0, dur: 34, gain: 0.044, attack: 2, bp: 1220, q: 1.6, wet: 0.06 },
+    { wave: 'sine', freq: 210, to: 130, dur: 22, gain: 0.022, attack: 2, lp: 640, wet: 0.04, sweep: 18 },
   ],
   break: () => [
-    // 墙皮崩落：一片宽噪 + 一记闷到底的低音。没有"碎瓷"那种高频
-    { wave: 'noise', freq: 0, dur: 100, gain: 0.058, attack: 2, hp: 500, lp: 3200, wet: 0.14 },
-    { wave: 'triangle', freq: 190, to: 96, dur: 150, gain: 0.048, attack: 2, lp: 700, wet: 0.10 },
+    // 墙皮崩落：中低频沙屑 + 闷低音
+    { wave: 'noise', freq: 0, dur: 95, gain: 0.056, attack: 3, hp: 460, lp: 2800, wet: 0.14 },
+    { wave: 'sine', freq: 175, to: 92, dur: 140, gain: 0.048, attack: 3, lp: 640, wet: 0.10 },
   ],
-  // 撞在石障上：比落子低、比断线短 —— 是"不行"，不是"你错了"
   blocked: () => [
-    { wave: 'triangle', freq: 150, to: 100, dur: 80, gain: 0.052, attack: 2, lp: 560, wet: 0.05 },
-    { wave: 'noise', freq: 0, dur: 30, gain: 0.026, attack: 2, lp: 600, wet: 0.05 },
+    { wave: 'sine', freq: 145, to: 96, dur: 75, gain: 0.052, attack: 3, lp: 520, wet: 0.05, sweep: 45 },
+    { wave: 'noise', freq: 0, dur: 30, gain: 0.026, attack: 2, lp: 580, wet: 0.05 },
   ],
-  // 铺满级联的每一粒：落子那一下的压缩版（设计稿 `sfx('grind', 0.35)`）。
-  // **不带音高层** —— 级联是"一盘沙同时落定"，不是一段旋律；
-  // 48ms 一粒、每粒 80ms，前后必然叠在一起，叠出来的就是一片沙雨
   settle: () => [
-    { wave: 'noise', freq: 0, dur: 80, gain: 0.031, attack: 2, bp: 2600, bpTo: 1000, q: 1.2, wet: 0.06, sweep: 68 },
-    { wave: 'triangle', freq: 150, to: 100, dur: 62, gain: 0.016, attack: 2, lp: 720, wet: 0.04 },
+    { wave: 'noise', freq: 0, dur: 64, gain: 0.032, attack: 4, bp: 1500, bpTo: 1020, q: 1.5, wet: 0.06, sweep: 54 },
+    { wave: 'sine', freq: 130, to: 85, dur: 48, gain: 0.018, attack: 3, lp: 640, wet: 0.04, sweep: 40 },
   ],
-  /**
-   * 一记**土埙**（铺满末粒 / 开局揭幕末格）。
-   *
-   * 天青那一声是玉磬，鸣沙"玉磬位换土埙"（设计稿 TOIL 表原话）——
-   * 同一个位置、同一个功能（"东西都落定了"），但换成了这一套的材质。
-   * 只给埙，不带石章：石章是"盖住这段路"，那是 `win` 的后半段。
-   */
-  chime: () => [
-    // 196 / 194.6 等幅 —— 1.4Hz 拍频就是"埙的气"
-    { wave: 'sine', freq: 196, dur: 950, gain: 0.105, attack: 12, lp: 1400, wet: 0.26 },
-    { wave: 'sine', freq: 194.6, dur: 950, gain: 0.100, attack: 14, lp: 1200, wet: 0.26 },
-    // 极弱二倍频
-    { wave: 'sine', freq: 392.8, dur: 300, gain: 0.014, attack: 8, lp: 1600, wet: 0.20 },
-  ],
+  chime: () => MINGSHA_XUN,
   win: (perfect) => [
-    // 铺满：土埙。**两条正弦等幅**（196 / 194.6）—— 设计稿里它们接在同一个
-    // 增益上，1.4Hz 的拍频就是"埙的气"。副音压到一半就拍不起来了
-    { wave: 'sine', freq: 196, dur: 950, gain: 0.105, attack: 12, lp: 1400, wet: 0.26 },
-    { wave: 'sine', freq: 194.6, dur: 950, gain: 0.100, attack: 14, lp: 1200, wet: 0.26 },
-    // 二倍频极弱（设计稿 0.05 的支路）
-    { wave: 'sine', freq: 392.8, dur: 300, gain: 0.014, attack: 8, lp: 1600, wet: 0.20 },
-    // 620Hz 低通气声（见 `chime` 的说明）—— 没有它这声是电子音，不是埙
-    { wave: 'noise', freq: 0, dur: 700, gain: 0.020, attack: 10, lp: 620, wet: 0.16 },
-    // 盖印：石章落壁。112→58 一记 + 石屑带通 + 300Hz 壁体共鸣，收得干干净净。
-    //
-    // 175 而不是 130：这一声必须落在**印砸到墙上的那一帧**。石章 320ms 的
-    // 落体在 55%（176ms）触底（见 `drawSealStamp`），墙体抖动也定在 175 ——
-    // 早 45ms 会被读成"印还没落稳就响了"
-    // `sweep: 90` —— 设计稿 `playStamp` 的 `112→58Hz exponentialRamp @ +0.09`。
-    // 不写 sweep 时扫频会跟着包络走 187ms（220×0.85），听感变成"下滑的长音"；
-    // 90ms 才是"砸下去"——音高瞬间到底，之后 220ms 只是余响在散。
-    { wave: 'sine', freq: 112, to: 58, dur: 220, gain: 0.075, attack: 3, lp: 420, wet: 0.12, delay: 175, sweep: 90 },
-    // 石屑 `1400→420 @ +0.12`（设计稿），包络 160ms
-    { wave: 'noise', freq: 0, dur: 160, gain: 0.040, attack: 3, bp: 1400, bpTo: 420, q: 0.9, wet: 0.10, delay: 175, sweep: 120 },
-    { wave: 'noise', freq: 0, dur: 300, gain: 0.026, attack: 4, lp: 300, wet: 0.14, delay: 181 },
-    // 一气呵成：多一记高八度的土音，只多这一层
+    ...MINGSHA_XUN,
+    // 盖印：石章落壁（紧凑石击 108→52Hz + 墙屑 + 壁体共鸣，无爆音拖尾）
+    { wave: 'sine', freq: 108, to: 52, dur: 170, gain: 0.095, attack: 3, lp: 420, wet: 0.12, delay: 175, sweep: 65 },
+    { wave: 'noise', freq: 0, dur: 120, gain: 0.048, attack: 3, bp: 1180, bpTo: 480, q: 1.0, wet: 0.10, delay: 175, sweep: 100 },
+    { wave: 'noise', freq: 0, dur: 250, gain: 0.030, attack: 8, lp: 280, wet: 0.14, delay: 179 },
     ...(perfect
-      ? [{ wave: 'sine' as Wave, freq: 392, dur: 420, gain: 0.026, attack: 6, lp: 1600, wet: 0.22, delay: 300 }]
+      ? [{ wave: 'sine' as Wave, freq: 587.32, dur: 360, gain: 0.024, attack: 16, lp: 1800, wet: 0.22, delay: 280 }]
       : []),
   ],
   unlock: () => [
-    // 连径 · 沥粉细响：金泥从笔尖挤出来的一丝亮（全主题唯一允许的 4kHz 以上）
-    //
-    // 三个数值照设计稿 `playGilt` 逐个对：
-    // - 3180 主音 `exponentialRampTo 0.001 @ +55ms`，但 `o.stop(t + 70)` ——
-    //   设计稿是"衰减到 55、振膜留到 70"，这里 60 是折中（见下）
-    // - 4720 副音同样 55ms，**晚 12ms 起**（`o.start(t + i*0.012)`）——
-    //   这一错峰是"挤压"的读法：两片金箔不是同时亮，是被一起挤出来的
-    // - 高通噪 `hp 5200` 的增益衰减到 **75ms**（`exponentialRampTo 0.001 @ +0.075`），
-    //   早先写 24ms —— 短到在手机扬声器上只剩一声"嗒"，那一丝"亮"就没了
-    { wave: 'triangle', freq: 3180, dur: 60, gain: 0.030, attack: 1, wet: 0.10 },
-    { wave: 'triangle', freq: 4720, dur: 55, gain: 0.020, attack: 1, delay: 12, wet: 0.10 },
-    { wave: 'noise', freq: 0, dur: 75, gain: 0.016, attack: 1, hp: 5200, wet: 0.06, delay: 2 },
+    // 连径 · 沥粉细响：温润纯正弦错峰 15ms + 4.2kHz 细金砂亮边
+    { wave: 'sine', freq: 1660, dur: 82, gain: 0.045, attack: 4, wet: 0.11 },
+    { wave: 'sine', freq: 2490, dur: 58, gain: 0.028, attack: 4, delay: 15, wet: 0.10 },
+    { wave: 'noise', freq: 0, dur: 68, gain: 0.020, attack: 5, hp: 4200, wet: 0.07, delay: 3 },
   ],
   signature: () => [
-    // 世界观一秒说完：一磨 + 一埙
-    { wave: 'noise', freq: 0, dur: 90, gain: 0.080, attack: 2, bp: 2400, bpTo: 850, q: 1.1, wet: 0.10 },
-    { wave: 'triangle', freq: 160, to: 95, dur: 80, gain: 0.044, attack: 3, lp: 900, wet: 0.08 },
-    { wave: 'sine', freq: 196, dur: 560, gain: 0.085, attack: 10, lp: 1400, wet: 0.24, delay: 130 },
+    // 世界观一秒说完：干沙研磨 + D4 土埙一记
+    { wave: 'noise', freq: 0, dur: 72, gain: 0.070, attack: 5, bp: 1450, bpTo: 980, q: 1.5, wet: 0.09, sweep: 62 },
+    { wave: 'sine', freq: 132, to: 84, dur: 58, gain: 0.042, attack: 4, lp: 680, wet: 0.07, sweep: 48 },
+    { wave: 'sine', freq: 286.0, to: 293.66, dur: 620, gain: 0.095, attack: 55, lp: 1500, wet: 0.24, delay: 130, sweep: 75 },
+    { wave: 'noise', freq: 0, dur: 480, gain: 0.020, attack: 50, bp: 1050, q: 2.2, wet: 0.16, delay: 130 },
   ],
 };
 

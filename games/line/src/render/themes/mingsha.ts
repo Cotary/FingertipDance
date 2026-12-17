@@ -38,7 +38,7 @@ import {
   type GlyphPart,
   type GlyphShapes,
 } from './glyphs';
-import { arcPts, composeTheme, portalEntrance, truncatePts, type CellGeom, type Pt } from './kit';
+import { arcPts, composeTheme, portalEntrance, type CellGeom, type Pt } from './kit';
 import { createOffscreenCanvas } from '../../platform/offscreen';
 
 const TAU = Math.PI * 2;
@@ -1439,12 +1439,8 @@ const PASTES: readonly Paste[] = [
    * 它与石绿普通格形成"上过色的纸 vs 没动过的墙"的对比。
    */
   { ramp: ['#E8D6B0', '#D2BC8E', '#BFA176'], hi: 0.40, foot: 'rgba(120,80,30,0.16)', edge: 'rgba(124,88,48,0.30)', edgeW: 0.014, blotch: 0.10 },
-  // 2 · 朱砂
-  // 朱砂（`.mp.red`：`linear-gradient(148deg, #B5472E, #8F3220 55%, #713A20)`）
-  //
-  // 早先写 `#B86A44 → #8A4626` —— G 通道高了 35，整格偏**橙**（像陶土，不像朱砂）。
-  // 设计稿这个红是"刚研开的朱砂"，红得发闷、不带橙。
-  { ramp: ['#B5472E', '#8F3220', '#713A20'], hi: 0.28, foot: 'rgba(40,18,8,0.32)', edge: 'rgba(84,38,18,0.44)', edgeW: 0.012, blotch: 0.10 },
+  // 2 · 朱砂（微提上停明度 + 柔亮唇，防止大面积走过后盘面发闷）
+  { ramp: ['#C25236', '#963824', '#76381F'], hi: 0.34, foot: 'rgba(40,18,8,0.32)', edge: 'rgba(226,181,88,0.40)', edgeW: 0.014, blotch: 0.10 },
   // 3 · 石青
   { ramp: ['#6D89A6', '#48627E', '#3A4F66'], hi: 0.30, foot: 'rgba(16,26,40,0.32)', edge: 'rgba(34,50,70,0.44)', edgeW: 0.012, blotch: 0.10 },
   // 4 · 冰砖：石青的冷版，比周围亮一档（设计稿「比周围冷 8°」）
@@ -2063,34 +2059,14 @@ function drawTrail(
 ): void {
   if (pts.length < 2) return;
 
-  // 辉光：30% 处到顶 0.85，之后落到 0.45 并保持（不是恒亮 ——
-  // 恒亮的话这条线会像一根灯管）
-  const glowP =
-    grow < 0.3
-      ? (grow / 0.3) * 0.85
-      : 0.85 - ((grow - 0.3) / 0.7) * (0.85 - 0.45);
-  strokeLine(ctx, pts, cell * 0.30, `rgba(190,132,50,${(0.13 * glowP) / 0.85})`);
-  // 影往**右下**错，不是往下错。往下错在竖直段上会被金体整根盖住 ——
-  // 第一版就是这样，一条竖线看上去是平的，只有两个端头露了馅。
-  // 影要**宽而淡**：窄而深的影是"圆柱的明暗交界"，宽而淡才是"压在墙上的影"
+  // 辉光与受光保持稳定（不随每步从起点重扫闪烁）
+  strokeLine(ctx, pts, cell * 0.30, 'rgba(190,132,50,0.09)');
   strokeLine(ctx, pts, cell * 0.152, 'rgba(112,66,22,0.26)', cell * 0.030, cell * 0.030);
   strokeLine(ctx, pts, cell * 0.126, K.gold);
-  // 受光：**不再压白芯**。一根从 0.62 到 0.92 不透明的白色细线，在浅土壁上
-  // 读出来是镀铬的管子 —— 金属的反光是一条硬白线，泥金不会。
-  // 现在只留一道偏左上的暖金，靠线身的颗粒去说"没磨开的砂"
-  // 受光：**滞后 60ms** 跟上主线。换算成"生长进度"要看这一笔总长多久
-  // （一格 ≈ 1.75 格宽毫秒，`motion.grow`），所以 60ms ≈ 60/(1.75×cell)。
-  const lag = Math.min(0.5, 60 / Math.max(120, cell * 1.75));
-  const hiT = Math.max(0, grow - lag);
-  if (hiT > 0.002) {
-    const hiPts = truncatePts(pts, hiT);
-    if (hiPts.length >= 2) {
-      ctx.save();
-      ctx.globalAlpha *= 0.55;
-      strokeLine(ctx, hiPts, cell * 0.044, K.goldHi, -cell * 0.024, -cell * 0.024);
-      ctx.restore();
-    }
-  }
+  ctx.save();
+  ctx.globalAlpha *= 0.55;
+  strokeLine(ctx, pts, cell * 0.044, K.goldHi, -cell * 0.024, -cell * 0.024);
+  ctx.restore();
 
   // 线身颗粒：沿每一段撒，位置由段号定（每帧同值）
   const step = cell * 0.13;
@@ -2112,15 +2088,27 @@ function drawTrail(
     }
   }
 
-  // 起点那一粒（设计稿 SVG 两端的 `circle r=5`）
-  const dot = Math.max(2.2, cell * 0.048);
-  ctx.beginPath();
-  ctx.arc(pts[0].x, pts[0].y, dot, 0, TAU);
-  const dg = ctx.createRadialGradient(pts[0].x - dot * 0.3, pts[0].y - dot * 0.3, 0, pts[0].x, pts[0].y, dot);
-  dg.addColorStop(0, '#F4D68C');
-  dg.addColorStop(1, '#A8781F');
-  ctx.fillStyle = dg;
-  ctx.fill();
+  // 沿途每个已到达格心的凸起沥金节点（立起节点感，与主线同源）
+  const dot = Math.max(3.6, cell * 0.068);
+  const nodeEnd = grow < 0.92 ? pts.length - 1 : pts.length;
+  for (let i = 0; i < nodeEnd; i++) {
+    const p = pts[i];
+    ctx.beginPath();
+    ctx.arc(p.x + dot * 0.18, p.y + dot * 0.24, dot * 1.06, 0, TAU);
+    ctx.fillStyle = 'rgba(92,52,16,0.42)';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, dot, 0, TAU);
+    const dg = ctx.createRadialGradient(p.x - dot * 0.32, p.y - dot * 0.32, 0, p.x, p.y, dot);
+    dg.addColorStop(0, '#F6E2A8');
+    dg.addColorStop(0.5, '#D9A745');
+    dg.addColorStop(1, '#9A6C1B');
+    ctx.fillStyle = dg;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(246,226,168,0.62)';
+    ctx.lineWidth = Math.max(1, dot * 0.2);
+    ctx.stroke();
+  }
 
   // 线头：沥金笔停处那一小汪金，微微呼吸
   const head = pts[pts.length - 1];
