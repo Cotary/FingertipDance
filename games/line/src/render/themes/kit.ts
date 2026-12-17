@@ -368,29 +368,46 @@ export function composeTheme(meta: {
               ? -1
               : (st.covered.has(idx) ? dropProgress(st.drops, idx, now, 220) : -1);
           ctx.save();
+          const enteringBack = !!(gate && enT < 0.5);
           if (gate && enT < 1) applyEnter(ctx, enT, g.cx, g.cy, gate, layout.cell);
           let cellGeom = g;
-          if (setT >= 0) {
-            const e = setT < 0.5 ? 2 * setT * setT : 1 - Math.pow(-2 * setT + 2, 2) / 2;
-            const sx = Math.max(0.05, Math.abs(Math.cos(e * Math.PI)));
-            ctx.translate(g.cx, g.cy);
-            ctx.scale(sx, 1);
-            ctx.translate(-g.cx, -g.cy);
-            // 前半程保持深釉收窄，过半翻回浅青面
-            if (e >= 0.5) cellGeom = { ...g, walk: false };
-          } else if (settledDone) {
-            cellGeom = { ...g, walk: false };
-          } else if (dropT >= 0) {
-            const e = dropT < 0.5 ? 2 * dropT * dropT : 1 - Math.pow(-2 * dropT + 2, 2) / 2;
-            const sx = Math.max(0.05, Math.abs(Math.cos(e * Math.PI)));
-            ctx.translate(g.cx, g.cy);
-            ctx.scale(sx, 1);
-            ctx.translate(-g.cx, -g.cy);
-            if (e < 0.5) cellGeom = { ...g, walk: false };
+          if (!enteringBack) {
+            if (setT >= 0) {
+              const e = setT < 0.5 ? 2 * setT * setT : 1 - Math.pow(-2 * setT + 2, 2) / 2;
+              const sx = Math.max(0.05, Math.abs(Math.cos(e * Math.PI)));
+              ctx.translate(g.cx, g.cy);
+              ctx.scale(sx, 1);
+              ctx.translate(-g.cx, -g.cy);
+              // 前半程保持深釉收窄，过半翻回浅青面
+              if (e >= 0.5) cellGeom = { ...g, walk: false };
+            } else if (settledDone) {
+              cellGeom = { ...g, walk: false };
+            } else if (dropT >= 0) {
+              const e = dropT < 0.5 ? 2 * dropT * dropT : 1 - Math.pow(-2 * dropT + 2, 2) / 2;
+              const sx = Math.max(0.05, Math.abs(Math.cos(e * Math.PI)));
+              ctx.translate(g.cx, g.cy);
+              ctx.scale(sx, 1);
+              ctx.translate(-g.cx, -g.cy);
+              if (e < 0.5) cellGeom = { ...g, walk: false };
+            }
           }
 
-          if (kit.terrain && (type === CoverCell.BLOCK || type === CoverCell.ICE)) kit.terrain(cellGeom);
-          kit.cell(cellGeom);
+          if (enteringBack) {
+            drawBisqueBack(ctx, g, meta.id === 'mingsha');
+          } else {
+            if (kit.terrain && (type === CoverCell.BLOCK || type === CoverCell.ICE)) kit.terrain(cellGeom);
+            kit.cell(cellGeom);
+            // 翻过 90° 的瞬间扫一道极轻的翻面釉光（0.50..0.76）
+            if (gate && enT >= 0.5 && enT < 0.76) {
+              const sheenA = (1 - (enT - 0.5) / 0.26) * 0.22;
+              const pad = Math.max(3, g.cell * 0.06);
+              const s = g.cell - pad * 2;
+              ctx.beginPath();
+              roundRect(ctx, g.x + pad, g.y + pad, s, s, Math.max(6, s * 0.26));
+              ctx.fillStyle = `rgba(242,220,168,${sheenA.toFixed(3)})`;
+              ctx.fill();
+            }
+          }
           ctx.restore();
         }
       }
@@ -665,7 +682,7 @@ export function enterTotalMs(en: NonNullable<ThemeMotion['enter']>, w: number, h
 }
 
 /**
- * 开局进场：从四角之一沿斜波逐格原地水平翻开（格面、机制标、起终点同步翻开，无上下抖动）。
+ * 开局进场：从四角之一沿斜波逐格原地 180° 水平翻开（前半程素坯暗面，过半翻出釉面）。
  */
 function applyEnter(
   ctx: CanvasRenderingContext2D,
@@ -676,12 +693,57 @@ function applyEnter(
   _cell: number,
 ): void {
   if (t >= 1) return;
-  const e = 1 - Math.pow(1 - t, 3);
-  const sx = Math.max(0.04, Math.sin(e * Math.PI * 0.5));
-  ctx.globalAlpha *= Math.min(1, t * 2.6);
+  const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+  const sx = Math.max(0.04, Math.abs(Math.cos(e * Math.PI)));
+  ctx.globalAlpha *= Math.min(1, 0.35 + t * 1.4);
   ctx.translate(cx, cy);
   ctx.scale(sx, 1);
   ctx.translate(-cx, -cy);
+}
+
+/** 开局翻面背面：天青用玄墨素坯暗面，鸣沙丹青用暖土沙壁面。 */
+function drawBisqueBack(ctx: CanvasRenderingContext2D, g: CellGeom, warmSand = false): void {
+  const pad = Math.max(3, g.cell * 0.06);
+  const x = g.x + pad;
+  const y = g.y + pad;
+  const s = g.cell - pad * 2;
+  const r = Math.max(6, s * (warmSand ? 0.21 : 0.27));
+
+  ctx.beginPath();
+  roundRect(ctx, x, y, s, s, r);
+  const bg = ctx.createLinearGradient(x, y, x + s, y + s);
+  if (warmSand) {
+    bg.addColorStop(0, '#D8C194');
+    bg.addColorStop(0.55, '#C0A272');
+    bg.addColorStop(1, '#A68658');
+  } else {
+    bg.addColorStop(0, '#322A23');
+    bg.addColorStop(0.55, '#221C17');
+    bg.addColorStop(1, '#16120F');
+  }
+  ctx.fillStyle = bg;
+  ctx.fill();
+
+  ctx.strokeStyle = warmSand ? 'rgba(150,74,42,0.22)' : 'rgba(212,175,106,0.12)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // 中心指压凹痕
+  const dr = s * 0.22;
+  const dg = ctx.createRadialGradient(g.cx + dr * 0.2, g.cy + dr * 0.2, dr * 0.1, g.cx, g.cy, dr);
+  if (warmSand) {
+    dg.addColorStop(0, 'rgba(110,70,30,0.18)');
+    dg.addColorStop(0.7, 'rgba(110,70,30,0.06)');
+    dg.addColorStop(1, 'rgba(255,244,220,0.10)');
+  } else {
+    dg.addColorStop(0, 'rgba(0,0,0,0.34)');
+    dg.addColorStop(0.7, 'rgba(0,0,0,0.12)');
+    dg.addColorStop(1, 'rgba(255,235,210,0.06)');
+  }
+  ctx.beginPath();
+  ctx.arc(g.cx, g.cy, dr, 0, Math.PI * 2);
+  ctx.fillStyle = dg;
+  ctx.fill();
 }
 
 /**
@@ -1028,6 +1090,7 @@ function drawMarks(
         size = glyphSize * 1.10;
       }
 
+      if (gate && gt < 0.5) continue;
       ctx.save();
       ctx.globalAlpha = alpha;
       if (gate && gt < 1) applyEnter(ctx, gt, p.x, p.y, gate, cell);
@@ -1110,7 +1173,7 @@ function drawEndpoints(
       if (type !== CoverCell.START && type !== CoverCell.END) continue;
       if (st.covered.has(idx)) continue;
       const t = gate ? gate.at(x, y) : 1;
-      if (t < 0) continue;
+      if (t < 0.5) continue;
       const p = center(layout, idx, board.w);
       ctx.save();
       if (gate && t < 1) applyEnter(ctx, t, p.x, p.y, gate, layout.cell);

@@ -802,10 +802,16 @@ function drawPlate(ctx: CanvasRenderingContext2D, layout: BoardLayout): void {
   ctx.save();
   ctx.clip(); // 卡片路径还挂在 ctx 上
 
+  // ── 展柜顶部天青聚光（设计稿 `.board-stage` radial-gradient 90% 75% at 50% 38%）──
+  const glow = ctx.createRadialGradient(x + w * 0.5, y + h * 0.38, 0, x + w * 0.5, y + h * 0.38, Math.max(w, h) * 0.56);
+  glow.addColorStop(0, 'rgba(94,138,116,0.16)');
+  glow.addColorStop(0.62, 'rgba(94,138,116,0)');
+  glow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(x, y, w, h);
+
   // ── 内影：设计稿 `inset 0 3px 18px rgba(0,0,0,.55)` +
-  //    `inset 0 -8px 20px rgba(0,0,0,.35)`。18/20 的模糊半径落到 2 倍图上
-  //    是 36/40 —— 第一版写 48/56 且底部给到 .45，卡片上下各黑掉一条宽带，
-  //    盘面等于是沉在一个坑里。
+  //    `inset 0 -8px 20px rgba(0,0,0,.35)`。
   const topIn = ctx.createLinearGradient(0, y, 0, y + 42);
   topIn.addColorStop(0, 'rgba(0,0,0,0.55)');
   topIn.addColorStop(1, 'rgba(0,0,0,0)');
@@ -818,11 +824,18 @@ function drawPlate(ctx: CanvasRenderingContext2D, layout: BoardLayout): void {
   ctx.fillRect(x, y + h - 56, w, 56);
   ctx.restore();
 
-  // ── 卡沿：冷青 1px（设计稿 border rgba(147,179,162,.1)）。
-  //    卡片和页面只差 1~2 个色阶，全靠这根发丝分出"里 / 外"
+  // ── 卡沿外金框：设计稿 `.board-stage` border `rgba(212,175,106,0.16)`
   ctx.beginPath();
   roundRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r);
-  ctx.strokeStyle = 'rgba(147,179,162,0.12)';
+  ctx.strokeStyle = 'rgba(212,175,106,0.16)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  // ── 展柜内嵌细金框（设计稿 `.board-stage::after` inset: 12px / rgba(212,175,106,0.13)）──
+  const inPad = 14;
+  ctx.beginPath();
+  roundRect(ctx, x + inPad, y + inPad, w - inPad * 2, h - inPad * 2, Math.max(12, r - 10));
+  ctx.strokeStyle = 'rgba(212,175,106,0.14)';
   ctx.lineWidth = 1;
   ctx.stroke();
 
@@ -974,8 +987,6 @@ const GLINT: ReadonlyArray<readonly [string, number]> = [
 //    （设计稿里 oneway/key-cell/door-cell/door-open/portal 都只有 box-shadow，
 //      background 全部继承 `.pc.pale`）
 const WALL_PALE = { near: 'rgba(22,52,40,0.92)', far: 'rgba(10,26,19,0.95)' };
-const BEVEL_PALE = { hi: 'rgba(255,255,255,0.42)', lo: 'rgba(20,52,40,0.60)' };
-const INSET_HI_PALE = 'rgba(255,255,255,0.30)';
 const INSET_LO_PALE = 'rgba(20,52,40,0.55)';
 
 /**
@@ -998,16 +1009,16 @@ const INSET_LO_PALE = 'rgba(20,52,40,0.55)';
 const GLAZE_PALE: Glaze = {
   face: {
     deg: 147,
-    stops: [['#D5E3D8', 0], ['#B8CFC0', 0.28], ['#93B3A2', 0.55], ['#6E9180', 0.8], ['#4F7A66', 1]],
+    stops: [['#DDEAE0', 0], ['#BFD4C6', 0.28], ['#93B3A2', 0.55], ['#6E9180', 0.8], ['#4F7A66', 1]],
   },
-  hi: { color: 'rgba(255,255,255,0.85)', at: [0.23, 0.15], size: [0.38, 0.30], fade: 0.72 },
-  dim: { color: 'rgba(16,40,30,0.46)', at: [0.85, 0.90], size: [1.2, 1.2], fade: 0.58 },
+  hi: { color: 'rgba(255,255,255,0.92)', at: [0.24, 0.16], size: [0.42, 0.34], fade: 0.72 },
+  dim: { color: 'rgba(16,40,30,0.44)', at: [0.85, 0.90], size: [1.2, 1.2], fade: 0.58 },
   glint: GLINT,
   wall: WALL_PALE,
-  bevel: BEVEL_PALE,
-  insetHi: INSET_HI_PALE,
+  bevel: { hi: 'rgba(255,255,255,0.52)', lo: 'rgba(20,52,40,0.58)' },
+  insetHi: 'rgba(255,255,255,0.40)',
   insetLo: INSET_LO_PALE,
-  rim: { line: 'rgba(255,255,255,0.10)' },
+  rim: { line: 'rgba(255,255,255,0.16)' },
   crack: 0.85,
 };
 
@@ -1032,7 +1043,7 @@ const GLAZE_DEEP: Glaze = {
   bevel: { hi: 'rgba(255,255,255,0.24)', lo: 'rgba(0,0,0,0.55)' },
   insetHi: 'rgba(255,255,255,0.15)',
   insetLo: 'rgba(0,0,0,0.52)',
-  rim: { line: 'rgba(212,175,106,0.28)', glow: 'rgba(212,175,106,0.14)' },
+  rim: { line: 'rgba(212,175,106,0.42)', glow: 'rgba(212,175,106,0.22)' },
   crack: 0.90,
 };
 
@@ -1122,7 +1133,12 @@ const GLAZE_FROST: Glaze = {
  */
 const GLAZE_STAR: Glaze = {
   ...GLAZE_DEEP,
-  rim: { line: 'rgba(212,175,106,0.30)', glow: 'rgba(212,175,106,0.14)' },
+  face: {
+    deg: 147,
+    stops: [['#766638', 0], ['#4B4426', 0.48], ['#2B2A1A', 1]],
+  },
+  hi: { color: 'rgba(255,243,214,0.52)', at: [0.24, 0.16], size: [0.40, 0.32], fade: 0.72 },
+  rim: { line: 'rgba(242,220,168,0.48)', glow: 'rgba(212,175,106,0.24)' },
 };
 
 /**
@@ -1215,7 +1231,13 @@ const GLAZE_OPEN: Glaze = {
  */
 const GLAZE_VIOLET: Glaze = {
   ...GLAZE_PALE,
-  rim: { line: 'rgba(139,126,200,0.32)', glow: 'rgba(139,126,200,0.18)' },
+  face: {
+    deg: 147,
+    stops: [['#7E72BA', 0], ['#5D5294', 0.48], ['#3D3466', 1]],
+  },
+  hi: { color: 'rgba(235,230,255,0.55)', at: [0.24, 0.16], size: [0.40, 0.32], fade: 0.72 },
+  wall: { near: 'rgba(34,26,64,0.92)', far: 'rgba(18,14,38,0.96)' },
+  rim: { line: 'rgba(166,154,230,0.46)', glow: 'rgba(139,126,200,0.26)' },
 };
 
 
@@ -2520,36 +2542,8 @@ function drawTrail(
   strokePath(ctx, pts, Math.max(1.1, HI), 'rgba(255,246,220,0.64)');
   ctx.restore();
 
-  // ── ⑥ 格心凸起金珠节点（对齐左侧 Demo：每个经过的格心都有一颗立体金珠）
-  const beadR = Math.max(3.8, cell * 0.068);
-  const nodeEnd = grow < 0.92 ? pts.length - 1 : pts.length;
-  for (let i = 0; i < nodeEnd; i++) {
-    const p = pts[i];
-    // 接触影（让金珠从路径上「凸」出来）
-    ctx.beginPath();
-    ctx.arc(p.x + beadR * 0.14, p.y + beadR * 0.24, beadR * 1.08, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(20,38,30,0.48)';
-    ctx.fill();
-    // 立体金珠球面渐变
-    const bg = ctx.createRadialGradient(
-      p.x - beadR * 0.34, p.y - beadR * 0.34, beadR * 0.08,
-      p.x, p.y, beadR,
-    );
-    bg.addColorStop(0, '#FFF6DF');
-    bg.addColorStop(0.38, '#F2DCA8');
-    bg.addColorStop(0.75, '#D4AF6A');
-    bg.addColorStop(1, '#9A7638');
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, beadR, 0, Math.PI * 2);
-    ctx.fillStyle = bg;
-    ctx.fill();
-    // 亮金外缘高光圈
-    ctx.strokeStyle = 'rgba(255,246,222,0.72)';
-    ctx.lineWidth = Math.max(1, beadR * 0.22);
-    ctx.stroke();
-  }
-
-  // ── ⑦ 线头光晕：描金笔停处积起的一粒热金
+  // ── ⑥ 线头光晕：描金笔停处积起的一粒热金（去掉路径中间大金豆，保持金缮流线感）──
+  void grow;
   const head = pts[pts.length - 1];
   const beat = 0.72 + 0.28 * Math.sin(now / 560);
   const hg = ctx.createRadialGradient(head.x, head.y, 0, head.x, head.y, cell * 0.30);

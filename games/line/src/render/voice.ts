@@ -56,6 +56,8 @@ export interface SoundNote {
   freq: number;
   /** 扫频终点；省略 = 定频 */
   to?: number;
+  /** 可选正弦 LFO 频率微颤（如土埙 4.6Hz 自然气颤） */
+  vib?: { rate: number; depth: number };
   /** 时长（ms），从起音算到静音 */
   dur: number;
   /** 峰值增益（0..1，进 master 前） */
@@ -894,9 +896,9 @@ const MISE: ThemeVoice = {
 
 const SAND_SCALE = [0, 3, 5, 7, 10] as const;
 
-/** 土埙一记（D4=293.66Hz 吹气微上滑起音 + 双振气韵 + 吹口边棱气声，手机外放清晰温厚）。 */
+/** 土埙一记（D4=293.66Hz 吹气微上滑起音 + 4.6Hz 自然气颤 + 吹口边棱气声，手机外放清晰温厚）。 */
 const MINGSHA_XUN: SoundNote[] = [
-  { wave: 'sine', freq: 286.0, to: 293.66, dur: 1050, gain: 0.110, attack: 65, lp: 1500, wet: 0.26, sweep: 80 },
+  { wave: 'sine', freq: 286.0, to: 293.66, dur: 1050, gain: 0.110, attack: 65, lp: 1500, wet: 0.26, sweep: 80, vib: { rate: 4.6, depth: 1.6 } },
   { wave: 'sine', freq: 285.2, to: 292.85, dur: 980, gain: 0.068, attack: 75, lp: 1350, wet: 0.26, sweep: 85 },
   { wave: 'sine', freq: 572.0, to: 587.32, dur: 480, gain: 0.015, attack: 55, lp: 1800, wet: 0.20, sweep: 80 },
   { wave: 'noise', freq: 0, dur: 820, gain: 0.026, attack: 65, bp: 1050, q: 2.2, wet: 0.18 },

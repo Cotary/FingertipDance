@@ -458,8 +458,8 @@ let skinsPage: SkinsPageState = {
   themeEquipped: '',
   maxLevel: 0,
   unlockedThemes: new Set(),
-  // 调试构建里八套全部可试 —— 否则测试环境要先打通 1000 关才能看到深海
-  themeAllUnlocked: DEBUG_ENABLED,
+  // 当前阶段开放全部已做完的主题（秘色天青 / 鸣沙丹青），方便直接切换体验
+  themeAllUnlocked: true,
 };
 
 /**

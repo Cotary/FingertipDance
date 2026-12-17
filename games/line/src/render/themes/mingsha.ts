@@ -1346,12 +1346,15 @@ function drawPlate(ctx: CanvasRenderingContext2D, layout: BoardLayout): void {
   ctx.fill();
   ctx.restore();
 
-  // ② 壁面：158° 三停，比页面暗一档。差得不够时，满盘淡土格会整片化在墙里
+  // ② 壁面：左上 30%/20% 暖沙日光径向光（对齐设计稿 `.mini-board` radial-gradient）
   framePath(ctx, x, y, w, h);
-  const body = ctx.createLinearGradient(x, y, x + w * 0.35, y + h);
-  body.addColorStop(0, '#D8C193');
-  body.addColorStop(0.55, '#C9AE7C');
-  body.addColorStop(1, '#B79A68');
+  const body = ctx.createRadialGradient(
+    x + w * 0.30, y + h * 0.20, 0,
+    x + w * 0.38, y + h * 0.36, Math.max(w, h) * 0.92,
+  );
+  body.addColorStop(0, '#EFE0C2');
+  body.addColorStop(0.55, '#DCC79E');
+  body.addColorStop(1, '#CBB087');
   ctx.fillStyle = body;
   ctx.fill();
 
@@ -1714,13 +1717,29 @@ function pieceSprite(s: number, vi: number, shape: number): HTMLCanvasElement | 
    */
   if (vi === 2) {
     traceShape(c, 0, 0, s, shape);
-    c.strokeStyle = 'rgba(201,155,63,0.35)';
-    c.lineWidth = Math.max(1, s * 0.015);
+    c.strokeStyle = 'rgba(201,155,63,0.48)';
+    c.lineWidth = Math.max(1.2, s * 0.017);
     c.stroke();
     // 外辉：贴片有 pad 余量，画在轮廓外一点点才不会被裁
     traceShape(c, 0, 0, s, shape);
-    c.strokeStyle = 'rgba(201,155,63,0.14)';
-    c.lineWidth = Math.max(2, s * 0.030);
+    c.strokeStyle = 'rgba(201,155,63,0.22)';
+    c.lineWidth = Math.max(2.4, s * 0.036);
+    c.stroke();
+  } else if (vi === 6) {
+    // 传送门：石青外缘 + 柔光（设计稿 `.mp.m-portal`）
+    traceShape(c, 0, 0, s, shape);
+    c.strokeStyle = 'rgba(130,172,210,0.52)';
+    c.lineWidth = Math.max(1.2, s * 0.017);
+    c.stroke();
+    traceShape(c, 0, 0, s, shape);
+    c.strokeStyle = 'rgba(110,158,204,0.24)';
+    c.lineWidth = Math.max(2.4, s * 0.036);
+    c.stroke();
+  } else if (vi === 4) {
+    // 冰砖：石青冷光微缘（设计稿 `.mp.m-ice`）
+    traceShape(c, 0, 0, s, shape);
+    c.strokeStyle = 'rgba(140,180,210,0.36)';
+    c.lineWidth = Math.max(1.2, s * 0.018);
     c.stroke();
   }
 
@@ -2088,29 +2107,8 @@ function drawTrail(
     }
   }
 
-  // 沿途每个已到达格心的凸起沥金节点（立起节点感，与主线同源）
-  const dot = Math.max(3.6, cell * 0.068);
-  const nodeEnd = grow < 0.92 ? pts.length - 1 : pts.length;
-  for (let i = 0; i < nodeEnd; i++) {
-    const p = pts[i];
-    ctx.beginPath();
-    ctx.arc(p.x + dot * 0.18, p.y + dot * 0.24, dot * 1.06, 0, TAU);
-    ctx.fillStyle = 'rgba(92,52,16,0.42)';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, dot, 0, TAU);
-    const dg = ctx.createRadialGradient(p.x - dot * 0.32, p.y - dot * 0.32, 0, p.x, p.y, dot);
-    dg.addColorStop(0, '#F6E2A8');
-    dg.addColorStop(0.5, '#D9A745');
-    dg.addColorStop(1, '#9A6C1B');
-    ctx.fillStyle = dg;
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(246,226,168,0.62)';
-    ctx.lineWidth = Math.max(1, dot * 0.2);
-    ctx.stroke();
-  }
-
-  // 线头：沥金笔停处那一小汪金，微微呼吸
+  // 线头：沥金笔停处那一小汪金，微微呼吸（去掉路径中间大金豆，保持沥粉贴金流线）
+  void grow;
   const head = pts[pts.length - 1];
   const pulse = 0.72 + 0.28 * Math.sin(now / 620);
   const hg = ctx.createRadialGradient(head.x, head.y, 0, head.x, head.y, cell * 0.26);
@@ -2411,7 +2409,7 @@ function drawSealStamp(
    * 是歪着放的"，像排版错了。所以让字跟着盒走，整体就是 −3°，
    * 和结算页那枚印（`ctx.rotate(-3°)` 包住盒和字）完全同角度。
    */
-  const fs = size * 0.47;
+  const fs = size * 0.58 * sc;
   ctx.save();
   ctx.font = `900 ${fs}px ${SEAL_FONT}`;
   ctx.textAlign = 'center';
@@ -2602,7 +2600,7 @@ export const MINGSHA_THEME = composeTheme({
        * 但 11×11 上只剩 91px —— 同一个"过"字，大盘上突然缩水一半。
        * 印是盖在**整面墙**上的落款，跟的是墙面，不是砖块。
        */
-      seal: { ms: 320, at: 175, shake: 3 / 54, size: 0.29 },
+      seal: { ms: 320, at: 175, shake: 3 / 54, size: 0.34 },
     },
 
     winSeal: drawSealStamp,

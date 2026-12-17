@@ -527,13 +527,22 @@ export function drawPlayLegend(
 
   items.forEach((it, i) => {
     const x = left + i * step;
-    // 色块：设计稿 `.sw` 就是**一块平色**（`background: #26333B` 之类）+ 圆角 7，
-    // 没有渐变、没有描边。第一版给它套了棋子的穹顶和一圈白边，
-    // 结果六枚图例读成六个"小棋子" —— 而它们只是索引，不该有体积
+    // 色块：缩小的青瓷片立体质感（底色 + 左上微光 + 顶部 1px 亮唇 + 细边）
+    ctx.save();
     ctx.beginPath();
     roundRect(ctx, x, top, sw, sw, 14);
     ctx.fillStyle = it.bg;
     ctx.fill();
+    const sheen = ctx.createLinearGradient(x, top, x + sw, top + sw);
+    sheen.addColorStop(0, 'rgba(255,255,255,0.22)');
+    sheen.addColorStop(0.45, 'rgba(255,255,255,0)');
+    sheen.addColorStop(1, 'rgba(0,0,0,0.24)');
+    ctx.fillStyle = sheen;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
 
     const mark = marks?.[it.kind];
     if (mark) mark(ctx, x + sw / 2, top + sw / 2, sw, it.ink);
@@ -1077,18 +1086,22 @@ export function drawResult(
         [`${steps}`, '步 数'],
         [`${(timeMs / 1000).toFixed(1)}s`, '用 时'],
       ];
+  const cardBg = warm ? 'rgba(54,38,26,0.88)' : 'rgba(22,36,30,0.85)';
+  const cardBorder = warm ? 'rgba(212,175,106,0.24)' : 'rgba(147,179,162,0.18)';
+  const statLabel = warm ? '#C4B198' : '#9CA49C';
+
   stats.forEach(([v, k], i) => {
     const sx = cx - sW - sGap / 2 + i * (sW + sGap);
     ctx.beginPath();
     roundRect(ctx, sx, statTop, sW, sH, 26);
-    ctx.fillStyle = 'rgba(22,36,30,0.85)';
+    ctx.fillStyle = cardBg;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(147,179,162,0.18)';
+    ctx.strokeStyle = cardBorder;
     ctx.lineWidth = 2;
     ctx.stroke();
     // 值 19 CSS → 38，基线在格顶下 68；标签 8.5 → 17，基线 +108
     spacedText(ctx, v, sx + sW / 2, statTop + 71, 38, '#F2EEE6', 2, 700);
-    spacedText(ctx, k, sx + sW / 2, statTop + 112, 20, '#9CA49C', 5, 500);
+    spacedText(ctx, k, sx + sW / 2, statTop + 112, 20, statLabel, 5, 500);
   });
   void progressRatio;
 
@@ -1101,9 +1114,11 @@ export function drawResult(
     const mh = 68;
     ctx.beginPath();
     roundRect(ctx, mx, my, mw, mh, 22);
-    ctx.fillStyle = 'rgba(22,36,30,0.85)';
+    ctx.fillStyle = cardBg;
     ctx.fill();
-    ctx.strokeStyle = milestone.accentDanqing ? 'rgba(232,168,107,0.30)' : 'rgba(147,179,162,0.18)';
+    ctx.strokeStyle = warm
+      ? 'rgba(232,168,107,0.34)'
+      : (milestone.accentDanqing ? 'rgba(232,168,107,0.30)' : cardBorder);
     ctx.lineWidth = 2;
     ctx.stroke();
 
@@ -1152,7 +1167,7 @@ export function drawResult(
     const bw = 520, bh = 52, bx = cx - bw / 2, by = showMilestone ? 1174 : 1116;
     ctx.beginPath();
     roundRect(ctx, bx, by, bw, bh, 26);
-    ctx.fillStyle = 'rgba(22,36,30,0.7)';
+    ctx.fillStyle = warm ? 'rgba(54,38,26,0.78)' : 'rgba(22,36,30,0.7)';
     ctx.fill();
     ctx.strokeStyle = 'rgba(212,175,106,0.42)';
     ctx.lineWidth = 2;

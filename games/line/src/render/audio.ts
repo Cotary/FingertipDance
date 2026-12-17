@@ -309,10 +309,28 @@ export class Audio {
       mod.stop(t0 + atk + dur + 0.05);
     }
 
+    let vibOsc: OscillatorNode | undefined;
+    if (n.vib) {
+      vibOsc = ctx.createOscillator();
+      const vg = ctx.createGain();
+      vibOsc.type = 'sine';
+      vibOsc.frequency.value = n.vib.rate;
+      vg.gain.setValueAtTime(0.0001, t0);
+      vg.gain.linearRampToValueAtTime(n.vib.depth, t0 + Math.min(0.25, dur * 0.35));
+      vg.gain.linearRampToValueAtTime(n.vib.depth * 0.25, t0 + atk + dur);
+      vibOsc.connect(vg);
+      vg.connect(osc.frequency);
+      vibOsc.start(t0);
+      vibOsc.stop(t0 + atk + dur + 0.05);
+    }
+
     osc.connect(amp);
     osc.start(t0);
     osc.stop(t0 + atk + dur + 0.05);
-    return mod ? [osc, mod] : [osc];
+    const out: AudioScheduledSourceNode[] = [osc];
+    if (mod) out.push(mod);
+    if (vibOsc) out.push(vibOsc);
+    return out;
   }
 
   /** 播一组音符。返回发声的声源节点（`settleAt` 要留着它们，跳过时能停）。 */
